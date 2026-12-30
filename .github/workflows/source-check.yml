@@ -1,0 +1,26 @@
+name: Validate experimental mod source
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check project and prohibit proprietary archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f WholesaleDeliveryRedirect/src/Plugin.cs
+          test -f WholesaleDeliveryRedirect/WholesaleDeliveryRedirect.csproj
+          test -f WholesaleDeliveryRedirect/docs/AI_HANDOFF.md
+          if find . -type f \( -name '*.dll' -o -name '*.sav' -o -name '*.zip' \) | grep -q .; then
+            echo 'Do not commit game binaries, saves or archives' >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WholesaleDeliveryRedirect-v0.1.0-Build1-Source-Experimental
+          path: WholesaleDeliveryRedirect/
+          if-no-files-found: error
