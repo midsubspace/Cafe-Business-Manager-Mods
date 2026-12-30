@@ -25,3 +25,6 @@ F7 raycasts using current main camera, requires InGame_ scene, upward-facing hit
 8. Test invalid target and switching save/cafe; reset/reselect as needed. Experimental until live testing succeeds.
 
 Public CI references are from the exact-version BepInEx Unity Libraries archive and official BepInEx release. No proprietary assemblies in repo or package.
+
+## Build 2 runtime lifecycle fix
+User log confirms Build 1 bootstrap loaded and patched, but no key detections/placement logs. Other installed plugins explicitly report their bootstraps removed by scene cleanup; Build 1's OnDestroy unpatched and cleared its Unity-object singleton. This is the most likely cause, not a confirmed trace of this plugin's destruction. Build 2 keeps a plain runtime service holding logger, ConfigFile, Harmony and selection cache, independent of BaseUnityPlugin destruction; hidden persistent GameObject driver provides Update and OnGUI. Scene events and optional native CameraManager.LateTick postfix recover the driver if removed. Input System keyboard API reflected from the installed runtime; legacy fallback does not require additional compilation references. Native CameraManager.MainCamera accessor is metadata/IL-confirmed. No proprietary assemblies shipped. Verify logs for bootstrap removal, persistent driver ticking, F7/F8 detection and redirected spawn in InGame_Miami.

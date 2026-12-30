@@ -1,9 +1,13 @@
-# Wholesale Delivery Redirect v0.1.0 Build 1 Experimental
+# Wholesale Delivery Redirect v0.1.0 Build 2 Experimental
 
 For Cafe Business Manager, Unity 2022.3.62 Mono, BepInEx 5.4.23.6. **Experimental until tested in the live game.**
 
 ## Install
 Download the artifact from the repository's Windows build workflow. Extract the inner installable ZIP into the game's root folder (the folder containing the executable). The DLL belongs in `BepInEx/plugins/WholesaleDeliveryRedirect/`. BepInEx 5 must already be installed. Back up your save.
+
+## Build 2 fix
+
+Build 1's bootstrap could be removed by the game's scene cleanup, stopping F7/F8 and unpatching delivery redirection. Build 2 keeps an independent persistent runtime, restores it on scene changes and native camera ticks, and supports Unity's Input System with legacy fallback. The BepInEx log records startup, runtime ticking, key detection, and any placement failures.
 
 ## Use
 - **F7**: aim at a clear horizontal floor within 15 metres and save the custom wholesale drop location. An on-screen message confirms the choice.

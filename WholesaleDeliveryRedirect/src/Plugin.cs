@@ -7,6 +7,7 @@ using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using BepInEx;
 using BepInEx.Configuration;
+using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -16,16 +17,54 @@ namespace CafeWholesaleDeliveryRedirect
     [BepInPlugin(Id, "Wholesale Delivery Redirect", "0.1.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
-        private const string Id = "local.cafe.wholesaleredirect";
+        public const string Id = "local.cafe.wholesaleredirect";
+        private void Awake() { RedirectRuntime.Start(Config, Logger); }
+        // The game destroys BepInEx bootstrap components during scene cleanup.
+        // Do not unpatch or clear the independent runtime here.
+        private void OnDestroy() { RedirectRuntime.ReportBootstrapDestroyed(); }
+    }
+
+    internal sealed class RedirectRuntime
+    {
+        private const string Id = Plugin.Id;
         private const string DeliveryType = "Game.Runtime.Scripts.DeliverySystem.Deliveries.DropOffDelivery";
         private const string ConfigType = "Game.Runtime.Scripts.DeliverySystem.DeliveryMethods.DropOffDeliveryConfig";
         private const string LocationType = "Game.Runtime.Scripts.DeliverySystem.Models.DeliveryLocationType";
-        private static Plugin active;
+        private static RedirectRuntime active;
         private static FieldInfo ownerField, locationField;
         private static object wholesaleLocation;
         private Harmony harmony;
         private ConfigEntry<string> anchor;
-        private bool ready, inputFailed;
+        private bool ready, quitting, firstTick, legacyUnavailable, newInputUnavailable, recoveryFailed;
+        private readonly ConfigFile Config;
+        private readonly ManualLogSource Logger;
+        private RuntimeDriver driver;
+        private PropertyInfo keyboardCurrent, f7Key, f8Key, wasPressed;
+        private bool inputDiscovered;
+        private string inputBackend = "";
+        private RedirectRuntime(ConfigFile config, ManualLogSource logger)
+        { Config = config; Logger = logger; }
+
+        internal static void Start(ConfigFile config, ManualLogSource logger)
+        {
+            if (active != null) return;
+            active = new RedirectRuntime(config, logger);
+            active.Initialize();
+        }
+
+        internal static void ReportBootstrapDestroyed()
+        { if (active != null && !active.quitting) active.Logger.LogInfo("Bootstrap removed by scene cleanup; persistent runtime and delivery hook retained."); }
+
+        internal static void Tick() { active?.Update(); }
+        internal static void Draw() { active?.OnGUI(); }
+        internal static void DriverDestroyed(RuntimeDriver component)
+        {
+            if (active != null && ReferenceEquals(active.driver, component))
+            {
+                active.driver = null;
+                if (!active.quitting) active.Logger.LogInfo("Runtime driver removed; will restore on next scene event.");
+            }
+        }
         private string message = "";
         private float messageUntil;
 
@@ -42,11 +81,10 @@ namespace CafeWholesaleDeliveryRedirect
         private readonly ConditionalWeakTable<object, Selection> selections =
             new ConditionalWeakTable<object, Selection>();
 
-        private void Awake()
+        private void Initialize()
         {
             anchor = Config.Bind("Delivery", "CustomAnchor", "",
                 "F7 sets the delivery point; F8 clears it. Empty = native wholesale point. Scene|x,y,z");
-            active = this;
             try
             {
                 Type delivery = AccessTools.TypeByName(DeliveryType);
@@ -64,22 +102,69 @@ namespace CafeWholesaleDeliveryRedirect
                     locationField == null || locationField.FieldType != location || moveNext == null)
                     throw new InvalidOperationException("Native delivery iterator layout changed.");
                 harmony = new Harmony(Id);
-                harmony.Patch(moveNext, transpiler: new HarmonyMethod(typeof(Plugin), nameof(RewriteSpawn)));
+                harmony.Patch(moveNext, transpiler: new HarmonyMethod(typeof(RedirectRuntime), nameof(RewriteSpawn)));
                 ready = true;
-                Logger.LogInfo("v0.1.0 Build 1 Experimental: native wholesale spawn hook installed. F7 set; F8 reset.");
+                Logger.LogInfo("v0.1.0 Build 2 Experimental: native wholesale spawn hook installed. F7 set; F8 reset.");
+                Application.quitting += OnQuit;
+                SceneManager.sceneLoaded += OnSceneLoaded;
+                SceneManager.activeSceneChanged += OnActiveSceneChanged;
+                EnsureRuntime();
+                // Also recover the driver from the native camera tick if a cleanup
+                // occurs after a scene-loaded callback. Optional and independent.
+                try
+                {
+                    Type cameraManager = AccessTools.TypeByName("Game.Runtime.Scripts.CameraSystem.CameraManager");
+                    MethodInfo tick = cameraManager == null ? null : AccessTools.Method(cameraManager, "LateTick");
+                    if (tick != null)
+                    {
+                        harmony.Patch(tick, postfix: new HarmonyMethod(typeof(RedirectRuntime), nameof(RecoverDriver)));
+                        Logger.LogInfo("Native camera tick runtime recovery installed.");
+                    }
+                }
+                catch (Exception error) { Logger.LogWarning("Optional camera tick recovery unavailable: " + error.Message); }
             }
             catch (Exception e)
             {
+                ready = false;
                 Logger.LogError("Wholesale redirect disabled; original delivery preserved: " + e);
                 try { harmony?.UnpatchSelf(); } catch { }
             }
         }
 
-        private void OnDestroy()
+        private void EnsureRuntime()
         {
+            if (!ready || quitting || driver != null) return;
+            var root = new GameObject("WholesaleDeliveryRedirect.Runtime");
+            root.hideFlags = HideFlags.HideAndDontSave;
+            UnityEngine.Object.DontDestroyOnLoad(root);
+            driver = root.AddComponent<RuntimeDriver>();
+            firstTick = false;
+            Logger.LogInfo("Persistent wholesale hotkey runtime created.");
+        }
+
+        private static void RecoverDriver()
+        {
+            var runtime = active;
+            if (runtime == null || !runtime.ready || runtime.quitting || runtime.recoveryFailed || runtime.driver != null) return;
+            try { runtime.EnsureRuntime(); }
+            catch (Exception e) { runtime.recoveryFailed = true; runtime.Logger.LogWarning("Runtime tick recovery failed: " + e.Message); }
+        }
+
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            EnsureRuntime();
+            Logger.LogInfo("Delivery hook and hotkeys retained after scene load: " + scene.name);
+        }
+
+        private void OnActiveSceneChanged(Scene previous, Scene next) { EnsureRuntime(); }
+
+        private void OnQuit()
+        {
+            quitting = true;
             ready = false;
-            try { harmony?.UnpatchSelf(); } catch { }
-            if (active == this) active = null;
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+            Application.quitting -= OnQuit;
         }
 
         // The original coroutine reads DropOffPoint.position once per box.
@@ -89,7 +174,7 @@ namespace CafeWholesaleDeliveryRedirect
             var codes = input.ToList();
             MethodInfo pos = AccessTools.PropertyGetter(typeof(Transform), "position");
             MethodInfo getPoint = AccessTools.PropertyGetter(AccessTools.TypeByName(ConfigType), "DropOffPoint");
-            MethodInfo replacement = AccessTools.Method(typeof(Plugin), nameof(ResolvePosition));
+            MethodInfo replacement = AccessTools.Method(typeof(RedirectRuntime), nameof(ResolvePosition));
             var matches = new List<int>();
             for (int i = 1; i < codes.Count; ++i)
                 if (Equals(codes[i].operand, pos) && Equals(codes[i - 1].operand, getPoint) &&
@@ -110,7 +195,7 @@ namespace CafeWholesaleDeliveryRedirect
         public static Vector3 ResolvePosition(Transform nativePoint, object iterator)
         {
             Vector3 original = nativePoint.position;
-            Plugin p = active;
+            RedirectRuntime p = active;
             if (p == null || !p.ready) return original;
             try
             {
@@ -140,28 +225,100 @@ namespace CafeWholesaleDeliveryRedirect
 
         private void Update()
         {
-            if (!ready || inputFailed) return;
+            if (!ready || quitting) return;
+            if (!firstTick)
+            {
+                firstTick = true;
+                Logger.LogInfo("Persistent wholesale runtime is ticking (Build 2).");
+            }
+            if (!Application.isFocused) return;
+            bool set, reset;
+            ReadKeys(out set, out reset);
+            if (!set && !reset) return;
+            Logger.LogInfo("Hotkey " + (reset ? "F8" : "F7") + " detected via " + inputBackend +
+                " in " + SceneManager.GetActiveScene().name);
             try
             {
-                if (Input.GetKeyDown(KeyCode.F8))
+                if (reset)
                 {
                     anchor.Value = "";
                     Config.Save();
                     Notify("Wholesale delivery reset to original point.");
                 }
-                if (Input.GetKeyDown(KeyCode.F7)) Capture();
+                else Capture();
             }
             catch (Exception e)
             {
-                inputFailed = true;
-                Logger.LogError("Hotkeys disabled after input/config error: " + e);
+                Logger.LogError("Hotkey action failed: " + e);
+                Notify("Wholesale delivery action failed; see BepInEx log.");
+            }
+        }
+
+        // Read the game's Input System without shipping or requiring its DLL at build time.
+        // Legacy input is supported as a fallback; a failure never disables the other backend.
+        private void ReadKeys(out bool set, out bool reset)
+        {
+            set = reset = false;
+            if (!inputDiscovered)
+            {
+                inputDiscovered = true;
+                try
+                {
+                    Type keyboard = AccessTools.TypeByName("UnityEngine.InputSystem.Keyboard");
+                    if (keyboard != null)
+                    {
+                        keyboardCurrent = AccessTools.Property(keyboard, "current");
+                        f7Key = AccessTools.Property(keyboard, "f7Key");
+                        f8Key = AccessTools.Property(keyboard, "f8Key");
+                        if (f7Key != null) wasPressed = AccessTools.Property(f7Key.PropertyType, "wasPressedThisFrame");
+                    }
+                    newInputUnavailable = keyboardCurrent == null || f7Key == null || f8Key == null || wasPressed == null;
+                    Logger.LogInfo("Input System keyboard API " + (newInputUnavailable ? "unavailable; using legacy fallback." : "found."));
+                }
+                catch (Exception e)
+                {
+                    newInputUnavailable = true;
+                    Logger.LogWarning("Input System detection failed: " + e.Message);
+                }
+            }
+            if (!newInputUnavailable)
+            {
+                try
+                {
+                    object keyboard = keyboardCurrent.GetValue(null, null);
+                    if (keyboard != null)
+                    {
+                        set = (bool)wasPressed.GetValue(f7Key.GetValue(keyboard, null), null);
+                        reset = (bool)wasPressed.GetValue(f8Key.GetValue(keyboard, null), null);
+                        if (set || reset) { inputBackend = "Unity Input System"; return; }
+                    }
+                }
+                catch (Exception e)
+                {
+                    newInputUnavailable = true;
+                    Logger.LogWarning("Input System read failed; trying legacy: " + e.Message);
+                }
+            }
+            if (!legacyUnavailable)
+            {
+                try
+                {
+                    set = Input.GetKeyDown(KeyCode.F7);
+                    reset = Input.GetKeyDown(KeyCode.F8);
+                    if (set || reset) inputBackend = "legacy Unity input";
+                }
+                catch (Exception e)
+                {
+                    legacyUnavailable = true;
+                    Logger.LogInfo("Legacy input unavailable: " + e.Message);
+                }
             }
         }
 
         private void Capture()
         {
             string scene = SceneManager.GetActiveScene().name;
-            Camera cam = Camera.main;
+            Camera cam = FindGameCamera();
             RaycastHit hit;
             if (!scene.StartsWith("InGame_", StringComparison.Ordinal) || cam == null ||
                 !Physics.Raycast(cam.transform.position, cam.transform.forward, out hit,
@@ -180,6 +337,28 @@ namespace CafeWholesaleDeliveryRedirect
             anchor.Value = scene + "|" + Format(point);
             Config.Save();
             Notify("Custom wholesale delivery point saved.");
+        }
+
+        private Camera FindGameCamera()
+        {
+            try
+            {
+                Type type = AccessTools.TypeByName("Game.Runtime.Scripts.CameraSystem.CameraManager");
+                if (type != null)
+                {
+                    PropertyInfo singleton = AccessTools.Property(type, "Instance");
+                    object manager = singleton != null ? singleton.GetValue(null, null) : null;
+                    if (manager == null && typeof(UnityEngine.Object).IsAssignableFrom(type))
+                        manager = UnityEngine.Object.FindObjectOfType(type);
+                    if (manager != null)
+                    {
+                        var camera = AccessTools.Property(type, "MainCamera")?.GetValue(manager, null) as Camera;
+                        if (camera != null && camera.isActiveAndEnabled) return camera;
+                    }
+                }
+            }
+            catch (Exception e) { Logger.LogWarning("Native camera lookup failed: " + e.Message); }
+            return Camera.main;
         }
 
         private void Notify(string text)
@@ -214,5 +393,12 @@ namespace CafeWholesaleDeliveryRedirect
             return string.Join(",", v.x.ToString("R", CultureInfo.InvariantCulture),
                 v.y.ToString("R", CultureInfo.InvariantCulture), v.z.ToString("R", CultureInfo.InvariantCulture));
         }
+    }
+
+    public sealed class RuntimeDriver : MonoBehaviour
+    {
+        private void Update() { RedirectRuntime.Tick(); }
+        private void OnGUI() { RedirectRuntime.Draw(); }
+        private void OnDestroy() { RedirectRuntime.DriverDestroyed(this); }
     }
 }
