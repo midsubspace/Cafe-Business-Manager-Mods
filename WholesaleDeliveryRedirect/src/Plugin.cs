@@ -39,7 +39,7 @@ namespace CafeWholesaleDeliveryRedirect
         private readonly ConfigFile Config;
         private readonly ManualLogSource Logger;
         private RuntimeDriver driver;
-        private PropertyInfo keyboardCurrent, f7Key, f8Key, wasPressed;
+        private PropertyInfo keyboardCurrent, f7Key, f8Key, wasPressed, shiftKey, isPressed;
         private bool inputDiscovered;
         private string inputBackend = "";
         private RedirectRuntime(ConfigFile config, ManualLogSource logger)
@@ -104,7 +104,7 @@ namespace CafeWholesaleDeliveryRedirect
                 harmony = new Harmony(Id);
                 harmony.Patch(moveNext, transpiler: new HarmonyMethod(typeof(RedirectRuntime), nameof(RewriteSpawn)));
                 ready = true;
-                Logger.LogInfo("v0.1.0 Build 2 Experimental: native wholesale spawn hook installed. F7 set; F8 reset.");
+                Logger.LogInfo("v0.1.0 Build 3 Experimental: native wholesale spawn hook installed. F7 set; F8 reset.");
                 Application.quitting += OnQuit;
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 SceneManager.activeSceneChanged += OnActiveSceneChanged;
@@ -229,11 +229,11 @@ namespace CafeWholesaleDeliveryRedirect
             if (!firstTick)
             {
                 firstTick = true;
-                Logger.LogInfo("Persistent wholesale runtime is ticking (Build 2).");
+                Logger.LogInfo("Persistent wholesale runtime is ticking (Build 3).");
             }
             if (!Application.isFocused) return;
-            bool set, reset;
-            ReadKeys(out set, out reset);
+            bool set, reset, standing;
+            ReadKeys(out set, out reset, out standing);
             if (!set && !reset) return;
             Logger.LogInfo("Hotkey " + (reset ? "F8" : "F7") + " detected via " + inputBackend +
                 " in " + SceneManager.GetActiveScene().name);
@@ -245,7 +245,7 @@ namespace CafeWholesaleDeliveryRedirect
                     Config.Save();
                     Notify("Wholesale delivery reset to original point.");
                 }
-                else Capture();
+                else Capture(standing);
             }
             catch (Exception e)
             {
@@ -256,9 +256,9 @@ namespace CafeWholesaleDeliveryRedirect
 
         // Read the game's Input System without shipping or requiring its DLL at build time.
         // Legacy input is supported as a fallback; a failure never disables the other backend.
-        private void ReadKeys(out bool set, out bool reset)
+        private void ReadKeys(out bool set, out bool reset, out bool standing)
         {
-            set = reset = false;
+            set = reset = standing = false;
             if (!inputDiscovered)
             {
                 inputDiscovered = true;
@@ -270,6 +270,8 @@ namespace CafeWholesaleDeliveryRedirect
                         keyboardCurrent = AccessTools.Property(keyboard, "current");
                         f7Key = AccessTools.Property(keyboard, "f7Key");
                         f8Key = AccessTools.Property(keyboard, "f8Key");
+                        shiftKey = AccessTools.Property(keyboard, "shiftKey");
+                        if (shiftKey != null) isPressed = AccessTools.Property(shiftKey.PropertyType, "isPressed");
                         if (f7Key != null) wasPressed = AccessTools.Property(f7Key.PropertyType, "wasPressedThisFrame");
                     }
                     newInputUnavailable = keyboardCurrent == null || f7Key == null || f8Key == null || wasPressed == null;
@@ -290,7 +292,15 @@ namespace CafeWholesaleDeliveryRedirect
                     {
                         set = (bool)wasPressed.GetValue(f7Key.GetValue(keyboard, null), null);
                         reset = (bool)wasPressed.GetValue(f8Key.GetValue(keyboard, null), null);
-                        if (set || reset) { inputBackend = "Unity Input System"; return; }
+                        if (set || reset)
+                        {
+                            if (set && shiftKey != null && isPressed != null)
+                            {
+                                try { standing = (bool)isPressed.GetValue(shiftKey.GetValue(keyboard, null), null); } catch { }
+                            }
+                            inputBackend = "Unity Input System";
+                            return;
+                        }
                     }
                 }
                 catch (Exception e)
@@ -305,6 +315,7 @@ namespace CafeWholesaleDeliveryRedirect
                 {
                     set = Input.GetKeyDown(KeyCode.F7);
                     reset = Input.GetKeyDown(KeyCode.F8);
+                    if (set) standing = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                     if (set || reset) inputBackend = "legacy Unity input";
                 }
                 catch (Exception e)
@@ -315,51 +326,164 @@ namespace CafeWholesaleDeliveryRedirect
             }
         }
 
-        private void Capture()
+        private void Capture(bool standing)
         {
             string scene = SceneManager.GetActiveScene().name;
-            Camera cam = FindGameCamera();
-            RaycastHit hit;
-            if (!scene.StartsWith("InGame_", StringComparison.Ordinal) || cam == null ||
-                !Physics.Raycast(cam.transform.position, cam.transform.forward, out hit,
-                    15f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
-                Vector3.Dot(hit.normal, Vector3.up) < 0.85f)
+            if (!scene.StartsWith("InGame_", StringComparison.Ordinal))
             {
-                Notify("Aim at a clear floor within 15 m, then press F7.");
+                Notify("Load your cafe before setting a delivery point.");
                 return;
             }
-            Vector3 point = hit.point + Vector3.up * 0.35f;
-            if (Physics.CheckSphere(point, 0.20f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+
+            // Native player controller position is independent of the rendered floor collider.
+            Component player = FindPlayer();
+            Vector3 playerPosition = Vector3.zero;
+            bool hasPlayer = player != null;
+            if (hasPlayer)
             {
-                Notify("That spot is obstructed. Choose a clear floor.");
+                playerPosition = player.transform.position;
+                try
+                {
+                    MethodInfo getter = AccessTools.Method(player.GetType(), "GetPosition");
+                    if (getter != null && getter.Invoke(player, null) is Vector3 position)
+                        playerPosition = position;
+                }
+                catch (Exception e) { Logger.LogWarning("Native GetPosition failed: " + e.Message); }
+                hasPlayer = FinitePoint(playerPosition);
+                Logger.LogInfo("Placement player position: " + Format(playerPosition));
+            }
+
+            Ray aim;
+            Vector3 point;
+            if (!standing && TryGetLookRay(out aim))
+            {
+                Logger.LogInfo("Placement look ray: origin=" + Format(aim.origin) + ", direction=" + Format(aim.direction));
+                RaycastHit hit;
+                if (TryFloor(aim, 15f, player, out hit) &&
+                    (!hasPlayer || hit.point.y <= playerPosition.y + 0.40f))
+                {
+                    point = hit.point + Vector3.up * 0.35f;
+                    SavePoint(scene, point, "aimed floor");
+                    return;
+                }
+                Logger.LogInfo("Aimed floor not accepted; trying the standing position.");
+            }
+
+            if (!hasPlayer)
+            {
+                Notify("No player position found. Load your cafe and try F7 again.");
+                return;
+            }
+            // Try a short downward ray near the native player's feet, ignoring the player itself.
+            // If the floor has no raycastable collider, the occupied native player position
+            // is still a usable anchor. Never infer coordinates from a menu or camera height.
+            RaycastHit ground;
+            Vector3 foot = playerPosition;
+            if (TryFloor(new Ray(playerPosition + Vector3.up * 0.5f, Vector3.down), 1.25f, player, out ground)
+                && Mathf.Abs(ground.point.y - playerPosition.y) <= 0.65f)
+                foot.y = ground.point.y;
+            point = foot + Vector3.up * 0.35f;
+            SavePoint(scene, point, "standing position");
+        }
+
+        private void SavePoint(string scene, Vector3 point, string source)
+        {
+            if (!FinitePoint(point))
+            {
+                Notify("Invalid delivery coordinates; previous point kept.");
                 return;
             }
             anchor.Value = scene + "|" + Format(point);
             Config.Save();
-            Notify("Custom wholesale delivery point saved.");
+            Logger.LogInfo("Saved custom wholesale anchor: " + scene + " " + Format(point) + " (" + source + ")");
+            Notify("Wholesale delivery point saved (" + source + ").");
         }
 
-        private Camera FindGameCamera()
+        private bool TryFloor(Ray ray, float maxDistance, Component player, out RaycastHit result)
+        {
+            result = default(RaycastHit);
+            // Include IgnoreRaycast and other layers: this game may use nonstandard floor layers.
+            // Sort and validate the first non-player solid collider rather than raycast through walls.
+            var hits = Physics.RaycastAll(ray, maxDistance, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            Array.Sort(hits, (left, right) => left.distance.CompareTo(right.distance));
+            foreach (RaycastHit hit in hits)
+            {
+                if (hit.collider == null) continue;
+                Transform tr = hit.collider.transform;
+                if (player != null && (tr == player.transform || tr.IsChildOf(player.transform))) continue;
+                float up = Vector3.Dot(hit.normal, Vector3.up);
+                Logger.LogInfo("Placement hit " + hit.collider.name + " layer=" + hit.collider.gameObject.layer +
+                    " point=" + Format(hit.point) + " up=" + up.ToString("F2", CultureInfo.InvariantCulture));
+                if (up < 0.55f) return false;
+                result = hit;
+                return true;
+            }
+            Logger.LogInfo("Placement ray found no solid floor collider.");
+            return false;
+        }
+
+        private static object GetSingleton(Type type)
+        {
+            if (type == null) return null;
+            PropertyInfo singleton = AccessTools.Property(type, "Instance");
+            object value = singleton != null ? singleton.GetValue(null, null) : null;
+            if (value == null && typeof(UnityEngine.Object).IsAssignableFrom(type))
+                value = UnityEngine.Object.FindObjectOfType(type);
+            return value;
+        }
+
+        private Component FindPlayer()
         {
             try
             {
-                Type type = AccessTools.TypeByName("Game.Runtime.Scripts.CameraSystem.CameraManager");
-                if (type != null)
+                object manager = GetSingleton(AccessTools.TypeByName("Game.Runtime.Scripts.Managers.InGameManager"));
+                if (manager != null)
                 {
-                    PropertyInfo singleton = AccessTools.Property(type, "Instance");
-                    object manager = singleton != null ? singleton.GetValue(null, null) : null;
-                    if (manager == null && typeof(UnityEngine.Object).IsAssignableFrom(type))
-                        manager = UnityEngine.Object.FindObjectOfType(type);
-                    if (manager != null)
+                    object players = AccessTools.Property(manager.GetType(), "PlayerManager")?.GetValue(manager, null);
+                    var player = players == null ? null : AccessTools.Property(players.GetType(), "Player")?.GetValue(players, null) as Component;
+                    if (player != null) return player;
+                }
+            }
+            catch (Exception e) { Logger.LogWarning("Native player lookup failed: " + e.Message); }
+            Type type = AccessTools.TypeByName("Game.Runtime.Scripts.SceneCharacterSystem.Controllers.PlayerController");
+            return type == null ? null : UnityEngine.Object.FindObjectOfType(type) as Component;
+        }
+
+        private bool TryGetLookRay(out Ray ray)
+        {
+            ray = default(Ray);
+            try
+            {
+                object manager = GetSingleton(AccessTools.TypeByName("Game.Runtime.Scripts.CameraSystem.CameraManager"));
+                if (manager != null)
+                {
+                    MethodInfo getter = AccessTools.Method(manager.GetType(), "GetLookRay");
+                    if (getter != null && getter.Invoke(manager, null) is Ray native && FinitePoint(native.origin) &&
+                        FinitePoint(native.direction) && native.direction.sqrMagnitude > 0.5f)
                     {
-                        var camera = AccessTools.Property(type, "MainCamera")?.GetValue(manager, null) as Camera;
-                        if (camera != null && camera.isActiveAndEnabled) return camera;
+                        ray = native;
+                        Logger.LogInfo("Using native CameraManager.GetLookRay.");
+                        return true;
                     }
                 }
             }
-            catch (Exception e) { Logger.LogWarning("Native camera lookup failed: " + e.Message); }
-            return Camera.main;
+            catch (Exception e) { Logger.LogWarning("Native look ray failed: " + e.Message); }
+
+            Camera cam = Camera.main;
+            if (cam == null || !cam.isActiveAndEnabled)
+                cam = Camera.allCameras.Where(c => c != null && c.isActiveAndEnabled && c.targetTexture == null &&
+                    !c.orthographic && c.cameraType == CameraType.Game).OrderByDescending(c => c.depth).FirstOrDefault();
+            if (cam == null)
+            {
+                Logger.LogWarning("No active world camera; using native standing position.");
+                return false;
+            }
+            ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            Logger.LogInfo("Using camera viewport ray: " + cam.name);
+            return true;
         }
+
+        private static bool FinitePoint(Vector3 point) { return Finite(point.x) && Finite(point.y) && Finite(point.z); }
 
         private void Notify(string text)
         {

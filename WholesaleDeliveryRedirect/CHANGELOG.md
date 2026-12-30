@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0 Build 3 Experimental — 2026-12-30
+- Fixed placement rejection reported despite confirmed F7 detection.
+- Native CameraManager.GetLookRay, viewport fallback, all-layer floor raycasts, skip player colliders, report hit layer/normal and coordinates.
+- Automatically fallback to native PlayerController.GetPosition if aim placement fails; Shift+F7 explicitly saves standing position.
+- On-screen success identifies aimed or standing source; F8 unchanged.
+- No changes to native wholesale hook, input runtime lifecycle, or saved config format. Live test pending.
+
+
 ## 0.1.0 Build 2 Experimental — 2026-12-30
 - Fix F7/F8 silently stopping after the initial BepInEx bootstrap is removed by game scene cleanup.
 - Independent persistent MonoBehaviour driver and plain runtime service retain delivery hook/config; restore driver on scene change and native camera tick.

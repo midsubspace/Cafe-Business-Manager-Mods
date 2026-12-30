@@ -63,7 +63,7 @@ jobs:
           Copy-Item 'WholesaleDeliveryRedirect/README.md' "$plugin/README.txt"
           Copy-Item 'WholesaleDeliveryRedirect/CHANGELOG.md' "$plugin/CHANGELOG.txt"
           New-Item -ItemType Directory -Force dist | Out-Null
-          $zip = 'dist/WholesaleDeliveryRedirect-v0.1.0-Build2-Experimental.zip'
+          $zip = 'dist/WholesaleDeliveryRedirect-v0.1.0-Build3-Experimental.zip'
           Compress-Archive -Path "$stage/BepInEx" -DestinationPath $zip -Force
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
@@ -76,7 +76,7 @@ jobs:
           Get-FileHash $zip -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: WholesaleDeliveryRedirect-v0.1.0-Build2-Experimental
-          path: dist/WholesaleDeliveryRedirect-v0.1.0-Build2-Experimental.zip
+          name: WholesaleDeliveryRedirect-v0.1.0-Build3-Experimental
+          path: dist/WholesaleDeliveryRedirect-v0.1.0-Build3-Experimental.zip
           if-no-files-found: error
           retention-days: 30
