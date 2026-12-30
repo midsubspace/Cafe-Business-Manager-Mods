@@ -1,0 +1,82 @@
+name: Build Wholesale Delivery Redirect
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'WholesaleDeliveryRedirect/**'
+      - '.github/workflows/build.yml'
+  pull_request:
+    paths:
+      - 'WholesaleDeliveryRedirect/**'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore public Unity and BepInEx references
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP 'wholesale-refs'
+          $refs = Join-Path $work 'refs'
+          New-Item -ItemType Directory -Force $refs | Out-Null
+          Invoke-WebRequest -Uri 'https://unity.bepinex.dev/libraries/2022.3.62.zip' -OutFile "$work/unity.zip"
+          Invoke-WebRequest -Uri 'https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/BepInEx_win_x64_5.4.23.6.zip' -OutFile "$work/bepinex.zip"
+          Expand-Archive "$work/unity.zip" "$work/unity"
+          Expand-Archive "$work/bepinex.zip" "$work/bepinex"
+          $unity = @('UnityEngine.dll', 'UnityEngine.CoreModule.dll', 'UnityEngine.InputLegacyModule.dll', 'UnityEngine.PhysicsModule.dll', 'UnityEngine.IMGUIModule.dll', 'UnityEngine.TextRenderingModule.dll')
+          foreach ($name in $unity) {
+            $file = Get-ChildItem "$work/unity" -File -Recurse -Filter $name | Select-Object -First 1
+            if (!$file) { throw "Missing Unity reference: $name" }
+            Copy-Item $file.FullName $refs
+          }
+          foreach ($name in @('BepInEx.dll', '0Harmony.dll')) {
+            $file = Get-ChildItem "$work/bepinex" -File -Recurse -Filter $name | Select-Object -First 1
+            if (!$file) { throw "Missing BepInEx reference: $name" }
+            Copy-Item $file.FullName $refs
+          }
+          "GAME_REFERENCES=$refs" >> $env:GITHUB_ENV
+      - name: Compile DLL
+        shell: pwsh
+        run: |
+          dotnet build WholesaleDeliveryRedirect/WholesaleDeliveryRedirect.csproj -c Release "-p:GameReferences=$env:GAME_REFERENCES"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package and verify installable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'wholesale-package'
+          $plugin = Join-Path $stage 'BepInEx/plugins/WholesaleDeliveryRedirect'
+          New-Item -ItemType Directory -Force $plugin | Out-Null
+          $dll = 'WholesaleDeliveryRedirect/bin/Release/net472/WholesaleDeliveryRedirect.dll'
+          $assembly = [System.Reflection.AssemblyName]::GetAssemblyName((Resolve-Path $dll).Path)
+          if ($assembly.Name -ne 'WholesaleDeliveryRedirect' -or $assembly.Version.ToString() -ne '0.1.0.0') { throw 'Unexpected assembly identity' }
+          Copy-Item $dll $plugin
+          Copy-Item 'WholesaleDeliveryRedirect/README.md' "$plugin/README.txt"
+          Copy-Item 'WholesaleDeliveryRedirect/CHANGELOG.md' "$plugin/CHANGELOG.txt"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $zip = 'dist/WholesaleDeliveryRedirect-v0.1.0-Build1-Experimental.zip'
+          Compress-Archive -Path "$stage/BepInEx" -DestinationPath $zip -Force
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+          try {
+            $files = @($archive.Entries | Where-Object { $_.Name } | ForEach-Object { $_.FullName.Replace('\','/') })
+            $expected = @('BepInEx/plugins/WholesaleDeliveryRedirect/WholesaleDeliveryRedirect.dll','BepInEx/plugins/WholesaleDeliveryRedirect/README.txt','BepInEx/plugins/WholesaleDeliveryRedirect/CHANGELOG.txt')
+            if (Compare-Object ($files | Sort-Object) ($expected | Sort-Object)) { throw "Unexpected ZIP entries: $files" }
+            $files | Write-Host
+          } finally { $archive.Dispose() }
+          Get-FileHash $zip -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WholesaleDeliveryRedirect-v0.1.0-Build1-Experimental
+          path: dist/WholesaleDeliveryRedirect-v0.1.0-Build1-Experimental.zip
+          if-no-files-found: error
+          retention-days: 30

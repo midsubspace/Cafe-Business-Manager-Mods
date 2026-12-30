@@ -1,12 +1,6 @@
-# AI Handoff
+# AI handoff
+Repo: midsubspace/Cafe-Business-Manager-Mods. Game: Steam 4026480, Unity 2022.3.62 Mono; BepInEx 5.4.23.6. Mod v0.1.0 Build 1 Experimental.
 
-Repo: `midsubspace/Cafe-Business-Manager-Mods`.
-Target: Cafe Business Manager, Steam 4026480.
-Game: Unity 2022.3.62 Mono, BepInEx 5.4.23.6.
-Mod: Wholesale Delivery Redirect v0.1.0 Build 1 Experimental.
+The user wants only a custom delivery spot: F7 sets, F8 resets. No drone mode. Uploaded Managed(3).zip and BepInEx.zip are private references; never commit. Native IL inspected: StoreShopOrder maps WholesaleMarket to WholesaleMarket_1; DropOffDelivery coroutine reads its native Transform.position before ItemManager.CreateItem. Source patches that read, gates by enum, and preserves all other methods and gameplay. See DESIGN.md for precise evidence. Do not restore the old post-spawn polling design (_droppedItems is IDs).
 
-Existing uploaded sources, inspected locally: `Managed(3).zip`, `BepInEx.zip`. Do **not** upload these materials or proprietary DLLs to GitHub. The BepInEx log confirms seven existing plugins and some Cafe Scanner wholesale purchases.
-
-Source attempts an intentionally conservative `DropOffDelivery.DropItems` Harmony postfix, tracking newly visible `_droppedItems` across 25 seconds. It uses manual F6 drone-location calibration, F7 custom-location capture, F8 mode selection. Default mode leaves vanilla delivery untouched. It has **not** been compiled or game-tested.
-
-Next steps: compile with user's locally installed game references, inspect `DropItemsRoutine` IL and actual dropped-item types, validate the original and redirected modes, then implement wholesale-only filtering, actual native dropoff point override and save-specific storage. Keep experimental until tested. Preserve unrelated mods and saves. Maintain changelog and design notes.
+Windows workflow downloads pinned public references and verifies the DLL/ZIP. Build artifacts should be used for tests; no stable designation without user live test. Known limitations: coordinates are scene-specific, not save/cafe-specific; legacy input and main camera assumptions need in-game confirmation; simple floor check cannot guarantee all boxes fit. Preserve unrelated mods. Track results in issue #1.

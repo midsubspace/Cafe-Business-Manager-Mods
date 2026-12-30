@@ -1,30 +1,18 @@
-# Wholesale Delivery Redirect v0.1.0 Build 1 (Experimental)
+# Wholesale Delivery Redirect v0.1.0 Build 1 Experimental
 
-Targets Cafe Business Manager (Unity 2022.3.62 Mono, BepInEx 5.4.23.6). **Neither compilation nor live-game behavior has been verified.** This is source, not an installable DLL.
+For Cafe Business Manager, Unity 2022.3.62 Mono, BepInEx 5.4.23.6. **Experimental until tested in the live game.**
 
-The BepInEx plugin patches native `DropOffDelivery.DropItems` and attempts to relocate newly spawned physical objects found in `_droppedItems`. It does **not** launch a drone, change purchase prices, or rewrite orders. The hook might affect non-wholesale native drop-off deliveries, because wholesale filtering is not implemented yet.
+## Install
+Download the artifact from the repository's Windows build workflow. Extract the inner installable ZIP into the game's root folder (the folder containing the executable). The DLL belongs in `BepInEx/plugins/WholesaleDeliveryRedirect/`. BepInEx 5 must already be installed. Back up your save.
 
-## Controls
+## Use
+- **F7**: aim at a clear horizontal floor within 15 metres and save the custom wholesale drop location. An on-screen message confirms the choice.
+- **F8**: reset to the normal wholesale location.
+- New wholesale deliveries use the saved point; an already-started batch retains its original selection.
+- Your point persists in `BepInEx/config/local.cafe.wholesaleredirect.cfg` (scene-scoped, not save-specific). If switching cafes or saves within the same city scene, reset or reselect.
+- Default is the original delivery point. The mod never changes drone delivery or art-gallery delivery, prices, quantities, or order creation.
 
-- **F6** aim at drone drop-off floor and save the *manual* drone anchor.
-- **F7** aim at any safe floor and save a custom drop point.
-- **F8** cycle Original → DroneAnchor → Custom → Original.
+The native drop-off coroutine is patched solely at its spawn-position calculation for `WholesaleMarket_1`. No post-spawn teleportation, duplicate item creation, or drone flight changes. The game still applies its own small random spawn offsets and rotation. Obstruction checks are basic; choose plenty of clear space. If the expected native method layout changes, the plugin fails closed to vanilla. Prior prototype's F6/drone config is ignored.
 
-Original is the default. Anchors are stored in the BepInEx config and are **global**, not per-save or per-cafe. Re-capture after moving cafes. The drone anchor does not automatically discover the game's native drone landing coordinates. Messages are written to `BepInEx/LogOutput.log`; there is no on-screen placement preview yet.
-
-## Build and installation
-
-Build `WholesaleDeliveryRedirect.csproj` on Windows using .NET SDK, .NET Framework 4.7.2 targeting pack, and the **local game installation's** managed references. Put the following DLL files into one *local, untracked* reference folder: `BepInEx.dll`, `0Harmony.dll` from `BepInEx/core/`; `UnityEngine.CoreModule.dll`, `UnityEngine.InputLegacyModule.dll`, `UnityEngine.PhysicsModule.dll` from `CafeBusinessManager_Data/Managed/`.
-
-Run `dotnet build WholesaleDeliveryRedirect.csproj -c Release -p:GameReferences=C:\absolute\path\to\references`. Copy the compiled `WholesaleDeliveryRedirect.dll` to `BepInEx/plugins/WholesaleDeliveryRedirect/`. Back up the save before using. These proprietary/dependency files are never committed.
-
-## Current limitations
-
-- Best-effort dynamic reflection: the runtime item's actual representation is unverified; boxes may stay at the original point.
-- Tracking lasts 25 seconds after each `DropItems` call.
-- Only boxes represented in native `_droppedItems` and exposing scene transforms can move.
-- Items move once and are laid out in a small grid; collision and floor safety are not checked.
-- No confirmed wholesale-only filtering, automatic drone discovery, multi-cafe support, or visual interface.
-- Existing Cafe Scanner and other plugins have **not** been tested together.
-
-See [design notes](docs/DESIGN.md) and [AI handoff](docs/AI_HANDOFF.md).
+## Build
+GitHub Actions Windows runner downloads public Unity 2022.3.62 references from the BepInEx Unity Libraries repository and BepInEx 5.4.23.6 from its official GitHub release. It compiles the DLL, verifies its assembly identity and ZIP contents, then uploads the installable archive. No game DLLs or dependency binaries are committed or packaged.
