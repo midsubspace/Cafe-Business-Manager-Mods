@@ -9,6 +9,8 @@ namespace CafeRegisterCategories
         internal static string Category(string product, string native)
         {
             product = product ?? "";
+            // Native Bakery includes cakes; expose those separately in the register.
+            if (product.IndexOf("Cake", StringComparison.OrdinalIgnoreCase) >= 0 && product.IndexOf("Cupcake", StringComparison.OrdinalIgnoreCase) < 0 || product == "Brownie") return "Desserts";
             switch (native)
             {
                 case "Coffee": return product.StartsWith("Iced", StringComparison.OrdinalIgnoreCase) ? "Iced Coffee" : "Hot Coffee";

@@ -78,7 +78,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $mods = @{
-            CafeRegisterCategories = @{ Version = '0.1.0.0'; FileVersion = '0.1.0.1'; Package = 'CafeRegisterCategories-v0.1.0-Build1-Experimental' }
+            CafeRegisterCategories = @{ Version = '0.1.1.0'; FileVersion = '0.1.1.2'; Package = 'CafeRegisterCategories-v0.1.1-Build2-Experimental' }
             CafeModManager = @{ Version = '0.1.0.0'; FileVersion = '0.1.0.1'; Package = 'CafeModManager-v0.1.0-Build1-Experimental' }
             WholesaleDeliveryRedirect = @{ Version = '0.2.0.0'; FileVersion = '0.2.0.7'; Package = 'WholesaleDeliveryRedirect-v0.2.0-Build7-Experimental' }
             FreePlacement = @{ Version = '0.1.0.0'; FileVersion = '0.1.0.2'; Package = 'FreePlacement-v0.1.0-Build2-Experimental' }
@@ -128,11 +128,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - tag: cafe-register-categories-v0.1.0-build1
-            title: Cafe Register Categories v0.1.0 Build 1 Experimental
-            asset: CafeRegisterCategories-v0.1.0-Build1-Experimental.zip
+          - tag: cafe-register-categories-v0.1.1-build2
+            title: Cafe Register Categories v0.1.1 Build 2 Experimental
+            asset: CafeRegisterCategories-v0.1.1-Build2-Experimental.zip
             extra: ''
-            notes: 'Native takeaway and table register category tabs, search and optional product quantity controls. Optional Cafe Mod Manager. Native checkout preserved. Live testing required.'
+            notes: 'Compact toolbar, grid clearance repair, smaller quantity controls and configurable larger orders (20 by default). Native checkout preserved. Live testing required.'
           - tag: cafe-mod-manager-v0.1.0-build1
             title: Cafe Mod Manager v0.1.0 Build 1 Experimental
             asset: CafeModManager-v0.1.0-Build1-Experimental.zip

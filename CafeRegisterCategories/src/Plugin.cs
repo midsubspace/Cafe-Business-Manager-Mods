@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using BepInEx;
 using BepInEx.Configuration;
@@ -13,7 +14,7 @@ using UnityEngine.SceneManagement;
 
 namespace CafeRegisterCategories
 {
-    [BepInPlugin(Id, "Cafe Register Categories", "0.1.0")]
+    [BepInPlugin(Id, "Cafe Register Categories", "0.1.1")]
     [BepInDependency("local.cafe.modmanager", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class Plugin : BaseUnityPlugin
     {
@@ -29,6 +30,10 @@ namespace CafeRegisterCategories
         private readonly ManualLogSource log;
         private readonly ConfigEntry<bool> enabled;
         private readonly ConfigEntry<bool> quantities;
+        private readonly ConfigEntry<bool> largerOrders;
+        private readonly ConfigEntry<int> maxOrderItems;
+        private bool limitReady;
+        private static readonly HashSet<MethodBase> matchedLimits = new HashSet<MethodBase>();
         private Harmony harmony;
         private bool ready;
         private readonly Dictionary<Component, PageView> views = new Dictionary<Component, PageView>();
@@ -40,6 +45,8 @@ namespace CafeRegisterCategories
             this.config = config; this.log = log;
             enabled = config.Bind("Register", "Enabled", true, "Enable category tabs and search in native register order pages.");
             quantities = config.Bind("Register", "TileQuantityControls", true, "Show plus/minus and the current order quantity on product tiles.");
+            largerOrders = config.Bind("Orders", "LargerOrders", true, "Raise the native two-item register order limit.");
+            maxOrderItems = config.Bind("Orders", "MaximumItems", 20, new ConfigDescription("Maximum items in an individual register order when larger orders are enabled.", new AcceptableValueRange<int>(2, 50)));
         }
 
         internal static void Start(ConfigFile config, ManualLogSource log)
@@ -80,8 +87,9 @@ namespace CafeRegisterCategories
                     harmony.Patch(AccessTools.Method(page, "UpdateOrderItems"), postfix: Hook(nameof(OrderUpdated)));
                 }
                 ready = true;
+                InstallOrderLimit(table, takeaway);
                 SceneManager.activeSceneChanged += SceneChanged;
-                log.LogInfo("Cafe Register Categories v0.1.0 Build 1 Experimental: both native register pages patched.");
+                log.LogInfo("Cafe Register Categories v0.1.1 Build 2 Experimental: both native register pages patched.");
             }
             catch (Exception ex)
             {
@@ -90,6 +98,62 @@ namespace CafeRegisterCategories
                 log.LogError("Register categories unavailable; original register preserved: " + ex);
             }
             RegisterSettings();
+        }
+
+        // Only replace the literal in the verified native count/branch/return guard.
+        private void InstallOrderLimit(Type table, Type takeaway)
+        {
+            var methods = new[] { AccessTools.Method(table, "OnMenuItemClicked"), AccessTools.Method(takeaway, "OnMenuItemClicked") };
+            try
+            {
+                matchedLimits.Clear();
+                foreach (var method in methods)
+                {
+                    if (method == null) throw new MissingMethodException("OnMenuItemClicked");
+                    harmony.Patch(method, transpiler: Hook(nameof(ReplaceOrderLimit)));
+                }
+                limitReady = methods.All(m => matchedLimits.Contains(m));
+                if (!limitReady) throw new InvalidOperationException("Native two-item guard did not match on both pages.");
+                log.LogInfo("Native register order guards verified: maximum " + GetOrderLimit() + " per order.");
+            }
+            catch (Exception e)
+            {
+                limitReady = false;
+                foreach (var method in methods)
+                    if (method != null) try { harmony.Unpatch(method, HarmonyPatchType.Transpiler, Plugin.Id); } catch { }
+                log.LogWarning("Larger orders unavailable; native two-item limit preserved: " + e.Message);
+            }
+        }
+
+        private static int GetOrderLimit()
+        {
+            var p = active;
+            return p != null && p.limitReady && p.largerOrders.Value ? Math.Max(2, Math.Min(50, p.maxOrderItems.Value)) : 2;
+        }
+
+        private static IEnumerable<CodeInstruction> ReplaceOrderLimit(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
+        {
+            var code = instructions.ToList();
+            var matches = new List<int>();
+            for (int i = 2; i + 2 < code.Count; i++)
+            {
+                var field = code[i - 2].operand as FieldInfo;
+                var count = code[i - 1].operand as MethodInfo;
+                if (code[i - 2].opcode == OpCodes.Ldfld && field?.Name == "_orderItems" &&
+                    (code[i - 1].opcode == OpCodes.Callvirt || code[i - 1].opcode == OpCodes.Call) &&
+                    count?.Name == "get_Count" && count.ReturnType == typeof(int) &&
+                    code[i].opcode == OpCodes.Ldc_I4_2 &&
+                    (code[i + 1].opcode == OpCodes.Blt_S || code[i + 1].opcode == OpCodes.Blt) &&
+                    code[i + 2].opcode == OpCodes.Ret) matches.Add(i);
+            }
+            if (matches.Count == 1)
+            {
+                var op = code[matches[0]];
+                op.opcode = OpCodes.Call;
+                op.operand = AccessTools.Method(typeof(RegisterRuntime), nameof(GetOrderLimit));
+                matchedLimits.Add(__originalMethod);
+            }
+            return code;
         }
 
         private static HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(RegisterRuntime), name);
@@ -101,12 +165,15 @@ namespace CafeRegisterCategories
                 if (api == null) { log.LogInfo("Cafe Mod Manager absent; config remains available."); return; }
                 string id = Plugin.Id;
                 Action<string,object[]> call = (name,args) => AccessTools.Method(api, name).Invoke(null,args);
-                call("RegisterPage", new object[] { id, "Cafe Register Categories", "0.1.0 Build 1",
-                    new Action(() => { enabled.Value = true; quantities.Value = true; config.Save(); RefreshOpenPages(); }), null });
+                call("RegisterPage", new object[] { id, "Cafe Register Categories", "0.1.1 Build 2",
+                    new Action(() => { enabled.Value = true; quantities.Value = true; largerOrders.Value = true; maxOrderItems.Value = 20; config.Save(); RefreshOpenPages(); }), null });
                 call("AddToggle", new object[] { id, "Register", "Category tabs and search", "Organize native menu products without changing orders.",
                     new Func<bool>(() => enabled.Value), new Action<bool>(v => { enabled.Value = v; config.Save(); RefreshOpenPages(); }), new Func<bool>(() => ready) });
                 call("AddToggle", new object[] { id, "Register", "Product quantity controls", "Show plus, minus and quantity on the product cards.",
                     new Func<bool>(() => quantities.Value), new Action<bool>(v => { quantities.Value = v; config.Save(); RefreshOpenPages(); }), new Func<bool>(() => ready && enabled.Value) });
+                call("AddToggle", new object[] { id, "Orders", "Allow larger orders", "Raise the two-item limit to 20 by default (2–50 in config). Native confirmation and prices remain unchanged.",
+                    new Func<bool>(() => largerOrders.Value), new Action<bool>(v => { largerOrders.Value = v; config.Save(); }), new Func<bool>(() => limitReady) });
+                call("AddStatus", new object[] { id, "Orders", "Maximum items", new Func<string>(() => GetOrderLimit().ToString()) });
                 call("AddNote", new object[] { id, "Register", "Works in takeaway and table orders. Native product icons, prices, options, seats and checkout remain unchanged." });
                 log.LogInfo("Registered Cafe Register Categories settings.");
             }

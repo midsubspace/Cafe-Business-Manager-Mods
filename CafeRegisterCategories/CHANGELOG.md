@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.1 Build 2 Experimental
+- Fixed first-row overlap by compacting the toolbar, reserving viewport space and checking actual grid geometry to add missing top padding.
+- Moved quantity controls to the bottom-right of product tiles.
+- Split cakes and brownies from bakery items.
+- Increased the native two-item limit to 20 by default; configurable 2–50, independent toggle. Exact guard matching on both native pages; preserves native order construction, duplicate items, prices, options and confirmation.
+- Build 1 live test confirmed visible categories and cart counts but reported overlap and two-item limit. Build 2 requires live retest.
+
 ## v0.1.0 Build 1 Experimental
 - Added automatic product categories to takeaway and table orders.
 - Added text search for display name and canonical product key.

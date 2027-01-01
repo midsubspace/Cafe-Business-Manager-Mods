@@ -93,6 +93,10 @@ namespace CafeRegisterCategories
             private readonly List<TileState> states = new List<TileState>();
             private readonly Dictionary<string, Component> tabs = new Dictionary<string, Component>();
             private RectTransform header, viewport;
+            private Component grid;
+            private object originalPadding;
+            private int extraPadding;
+            private bool measured;
             private Component scroll;
             private Vector2 oldMax;
             private bool resized, canRemove, disposed;
@@ -125,16 +129,19 @@ namespace CafeRegisterCategories
                 font=Get(Field(items[0].Tile,"_nameText"),"font");
                 string[] categories=Categorizer.Order.Where(c=>c=="All" || items.Any(i=>i.Category==c)).ToArray();
                 int rows=categories.Length>6?2:1;
-                float height=h*(rows==2?0.24f:0.18f);
+                float height=h*(rows==2?0.18f:0.115f);
                 oldMax=viewport.offsetMax;
                 header=Rect("CafeRegisterCategories.Toolbar",viewport.parent,new Vector2(viewport.anchorMin.x,viewport.anchorMax.y),viewport.anchorMax,
                     new Vector2(viewport.offsetMin.x,oldMax.y-height),oldMax);
                 if(layoutElementType!=null) Set(header.gameObject.AddComponent(layoutElementType),"ignoreLayout",true);
                 header.SetAsLastSibling(); Image(header,Navy);
                 viewport.offsetMax=new Vector2(oldMax.x,oldMax.y-height); resized=true;
-                float size=height*(rows==2?0.13f:0.18f);
+                var gridType=AccessTools.TypeByName("UnityEngine.UI.GridLayoutGroup");
+                grid=gridType==null?null:container.GetComponent(gridType);
+                originalPadding=Get(grid,"padding");
+                float size=height*(rows==2?0.14f:0.22f);
                 float p=Math.Max(1,height*0.025f);
-                Label(Fill("Browse",header,0.02f,0.66f,0.32f,0.98f,p),font,"Browse menu",size*1.18f,White,true);
+                Label(Fill("Browse",header,0.02f,0.66f,0.32f,0.98f,p),font,"Categories",size*1.05f,White,true);
                 var search=Fill("Search",header,0.34f,0.69f,0.98f,0.96f,p);
                 try { InstallSearch(search,size,p); }
                 catch(Exception e)
@@ -180,9 +187,9 @@ namespace CafeRegisterCategories
             {
                 var tile=state.Item.Tile.transform as RectTransform;
                 if(tile==null)return;
-                state.Quantity=Fill("CafeRegisterCategories.Quantity",tile,0.48f,0.76f,0.98f,0.98f);
+                state.Quantity=Fill("CafeRegisterCategories.Quantity",tile,0.52f,0.025f,0.98f,0.20f);
                 Image(state.Quantity,Navy);
-                float size=Math.Max(8,tile.rect.height*0.105f);
+                float size=Math.Max(8,tile.rect.height*0.095f);
                 state.Minus=MakeButton(Fill("Minus",state.Quantity,0,0,0.33f,1,1),font,"−",size,Slate,White,()=>RemoveLast(state.Item.Key),out state.MinusGraphic);
                 state.Count=Label(Fill("Count",state.Quantity,0.33f,0,0.67f,1),font,"0",size,White);
                 Component plusGraphic;
@@ -199,8 +206,48 @@ namespace CafeRegisterCategories
                     string name=Get(Field(state.Item.Tile,"_nameText"),"text") as string ?? state.Item.Name;
                     state.Item.Tile.gameObject.SetActive(state.Active && Categorizer.Matches(category,query,name,state.Item.Key,state.Item.Category));
                 }
+                LayoutAtTop();
+                EnsureFirstRowClear();
+            }
+            private void LayoutAtTop()
+            {
                 Rebuild(container);
+                if (canvasType != null) AccessTools.Method(canvasType,"ForceUpdateCanvases")?.Invoke(null,null);
                 if(scroll!=null) Set(scroll,"verticalNormalizedPosition",1f);
+                if (canvasType != null) AccessTools.Method(canvasType,"ForceUpdateCanvases")?.Invoke(null,null);
+            }
+            private void EnsureFirstRowClear()
+            {
+                // Native content may retain its pre-resize origin. Measure actual tile geometry,
+                // not just the mask's rectangle; reserve only the missing space in native grid padding.
+                var first=states.FirstOrDefault(s=>s.Item.Tile!=null && s.Item.Tile.gameObject.activeSelf);
+                if(first==null || !(first.Item.Tile.transform is RectTransform tile) || header==null)return;
+                if(grid==null || originalPadding==null)
+                {
+                    if(!measured)owner.log.LogWarning("Native grid padding not available; using viewport resize only.");
+                    measured=true; return;
+                }
+                for(int attempt=0;attempt<2;attempt++)
+                {
+                    var corners=new Vector3[4];
+                    header.GetWorldCorners(corners);
+                    float bottom=container.InverseTransformPoint(corners[0]).y;
+                    tile.GetWorldCorners(corners);
+                    float top=container.InverseTransformPoint(corners[1]).y;
+                    float gap=top-bottom;
+                    if(gap<=1f)break;
+                    int add=Mathf.CeilToInt(gap+3f);
+                    int max=Mathf.CeilToInt(container.rect.height*0.40f);
+                    if(add<=0 || extraPadding+add>max)break;
+                    extraPadding+=add;
+                    int l=(int)Get(originalPadding,"left"),r=(int)Get(originalPadding,"right");
+                    int t=(int)Get(originalPadding,"top"),b=(int)Get(originalPadding,"bottom");
+                    var replacement=Activator.CreateInstance(originalPadding.GetType(),l,r,t+extraPadding,b);
+                    Set(grid,"padding",replacement);
+                    LayoutAtTop();
+                }
+                if(!measured)owner.log.LogInfo("Catalog layout: native viewport reserved; additional grid top padding="+extraPadding);
+                measured=true;
             }
             private IEnumerable Orders()=>Field(page,"_orderItems") as IEnumerable;
             private static string Key(object order)=>Unwrap(Field(order,"ProductType"))?.ToString()??"";
@@ -238,6 +285,7 @@ namespace CafeRegisterCategories
                     if(state.Quantity!=null){state.Quantity.gameObject.SetActive(false);UnityEngine.Object.Destroy(state.Quantity.gameObject);}
                     if(state.Item.Tile!=null)state.Item.Tile.gameObject.SetActive(state.Active);
                 }
+                if(grid!=null && originalPadding!=null && extraPadding>0)Set(grid,"padding",originalPadding);
                 if(resized&&viewport!=null)viewport.offsetMax=oldMax;
                 Rebuild(container);
             }
