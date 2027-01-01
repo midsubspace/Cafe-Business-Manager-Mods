@@ -5,7 +5,7 @@
 - Added distinct ON/OFF switches, grouped delivery and pricing controls, readable location status and coordinates, clearer actions and shortcuts.
 - Added native pointer raycast shield and temporary menu interaction suppression; restore native menu controls on close, scene changes and driver removal.
 - Added confirmation before restoring defaults; unchanged delivery, price and fee hooks and configuration keys.
-- Live UI testing pending; Build 4 prerelease remains available.
+- User confirmed the redesigned settings UI works in live gameplay. Detailed UI edge-case and delivery/pricing/fee regression tests remain pending; Build 4 prerelease remains available.
 
 ## v0.2.0 Build 4 Experimental — 2026-12-31
 - Native cafe drone box placement, independent redirects and location persistence.

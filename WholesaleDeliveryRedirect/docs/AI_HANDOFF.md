@@ -18,3 +18,5 @@ Tracking: https://github.com/midsubspace/Cafe-Business-Manager-Mods/issues/2
 
 ## Build 5 — UI overhaul
 Build 4 `902ee7167097866747b9affe46886c3089354c56` remains the previous prerelease. User screenshot showed native pause buttons legible behind the translucent settings overlay and very small controls. Build 5 adds SettingsPanel.cs, switches, responsive opaque modal, two-column organization and input shield; preserves existing native hooks and config. Test mouse click-through, F9, Done/Close, native menu controls after closing, scene transition and correct location coordinates. Test different resolutions and main menu. Confirm restore defaults twice; test that previously configured options migrate unchanged. Keep experimental and tracking issue #2 open. Version 0.2.0, file 0.2.0.5. Direct single-layer release ZIP only.
+
+Owner live test: Build 5 redesigned interface confirmed working (user reported "works"). This is general UI confirmation, not individual verification of every resolution, control, delivery, pricing or fee path. Keep experimental and issue #2 open. Published DLL and package are unchanged; no rebuild needed.

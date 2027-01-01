@@ -18,4 +18,4 @@ Redirect wholesale and cafe drone orders to a custom location in your cafe. Buil
 - Drone packages appear at the custom point; drone flight follows its original route. Existing orders preserve native purchase costs. Shop price changes apply on catalog refresh; reopen online shop and review your cart.
 
 ## Status
-Experimental; runtime tests pending. Compatible API inspection based on supplied Mono game assemblies and BepInEx 5.4.23.6; no proprietary assemblies in this repository. Build 3 confirmed by the user and preserved at commit `6c90e4a5d5f7f1d835df915cd150449027685aac`.
+**Experimental — Build 5 settings UI confirmed working by the user in-game.** Detailed delivery, pricing, fee and persistence regression tests remain pending. Compatible API inspection based on supplied Mono game assemblies and BepInEx 5.4.23.6; no proprietary assemblies in this repository. Build 3 confirmed by the user and preserved at commit `6c90e4a5d5f7f1d835df915cd150449027685aac`.
