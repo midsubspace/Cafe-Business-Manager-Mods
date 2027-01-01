@@ -1,17 +1,19 @@
 # Cafe Register Categories
 
-v0.1.1 Build 2 Experimental
+v0.1.2 Build 3 Experimental
 
 Adds category tabs and search to the game's native cash register for takeaway and table orders. Available categories follow the actual active menu. Includes optional product-card quantity controls, with native order options, seat selection, cart, prices and confirmation preserved.
 
 ## Installation
 
 1. Back up your saves. Install BepInEx 5.4.23.6 x64 (Mono) for Cafe Business Manager.
-2. Download the direct installation ZIP from the [release](https://github.com/midsubspace/Cafe-Business-Manager-Mods/releases/tag/cafe-register-categories-v0.1.1-build2).
+2. Download the direct installation ZIP from the [release](https://github.com/midsubspace/Cafe-Business-Manager-Mods/releases/tag/cafe-register-categories-v0.1.2-build3).
 3. Extract into the game directory, merging BepInEx. The DLL belongs in `BepInEx/plugins/CafeRegisterCategories/CafeRegisterCategories.dll`.
 4. Install Cafe Mod Manager if you want to change options through Mod Settings (optional; default on). Without it, edit `BepInEx/config/local.cafe.registercategories.cfg` while the game is closed.
 
 ## Controls
+
+- Active menu additions, removals, price edits and scheduled menu switches refresh the native product grid automatically; existing cart entries are kept. Refresh waits if search has keyboard focus or a native options popup is open.
 
 - Larger orders are enabled by default (20 items per order, configurable 2–50 in the BepInEx config). The option in Mod Settings restores the native limit of two when disabled. Duplicate products use the native item list.
 

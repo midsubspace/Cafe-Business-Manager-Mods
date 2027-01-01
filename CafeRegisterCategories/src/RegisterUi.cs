@@ -97,7 +97,7 @@ namespace CafeRegisterCategories
             private object originalPadding;
             private int extraPadding;
             private bool measured;
-            private Component scroll;
+            private Component scroll, searchInput;
             private Vector2 oldMax;
             private bool resized, canRemove, disposed;
             private object font;
@@ -111,6 +111,9 @@ namespace CafeRegisterCategories
             }
             internal PageView(RegisterRuntime owner, Component page, RectTransform container, List<Product> items)
             { this.owner=owner; this.page=page; this.container=container; this.items=items; }
+            internal BrowseState GetBrowse()=>new BrowseState{Category=category,Query=query};
+            internal void SetBrowse(BrowseState state){category=state.Category??"All";query=state.Query??"";}
+            internal bool SearchFocused()=>searchInput!=null && (Get(searchInput,"isFocused") is bool focused && focused);
             internal void Install(bool controls)
             {
                 if (canvasType != null) AccessTools.Method(canvasType,"ForceUpdateCanvases")?.Invoke(null,null);
@@ -128,6 +131,7 @@ namespace CafeRegisterCategories
                 if (h<=0 || viewport.rect.width<=0) throw new InvalidOperationException("Catalog rectangle not ready.");
                 font=Get(Field(items[0].Tile,"_nameText"),"font");
                 string[] categories=Categorizer.Order.Where(c=>c=="All" || items.Any(i=>i.Category==c)).ToArray();
+                if(!categories.Contains(category))category="All";
                 int rows=categories.Length>6?2:1;
                 float height=h*(rows==2?0.18f:0.115f);
                 oldMax=viewport.offsetMax;
@@ -157,7 +161,7 @@ namespace CafeRegisterCategories
                     float x0=0.01f+0.98f*col/count, x1=0.01f+0.98f*(col+1)/count;
                     float y1=0.65f-row*(0.62f/rows), y0=y1-0.62f/rows;
                     Component bg;
-                    MakeButton(Fill("Tab "+c,header,x0,y0,x1,y1,p),font,c,size,c=="All"?Teal:Slate,White,
+                    MakeButton(Fill("Tab "+c,header,x0,y0,x1,y1,p),font,c,size,c==category?Teal:Slate,White,
                         ()=>{category=c; ApplyFilter();},out bg);
                     tabs.Add(c,bg);
                 }
@@ -179,8 +183,10 @@ namespace CafeRegisterCategories
                 var text=Label(Fill("Input text",area,0,0,1,1),font,"",size,White,true);
                 var hint=Label(Fill("Placeholder",area,0,0,1,1),font,"Search products...",size,Muted,true);
                 var input=root.gameObject.AddComponent(inputType);
+                searchInput=input;
                 Set(input,"targetGraphic",bg); Set(input,"textViewport",area); Set(input,"textComponent",text); Set(input,"placeholder",hint);
                 SetEnum(input,"lineType","SingleLine"); Set(input,"characterLimit",80);
+                Set(input,"text",query);
                 Listen(Get(input,"onValueChanged"),new UnityAction<string>(s=>{query=s;ApplyFilter();}));
             }
             private void InstallQuantity(TileState state)

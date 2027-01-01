@@ -14,12 +14,13 @@ using UnityEngine.SceneManagement;
 
 namespace CafeRegisterCategories
 {
-    [BepInPlugin(Id, "Cafe Register Categories", "0.1.1")]
+    [BepInPlugin(Id, "Cafe Register Categories", "0.1.2")]
     [BepInDependency("local.cafe.modmanager", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Id = "local.cafe.registercategories";
         private void Awake() { RegisterRuntime.Start(Config, Logger); }
+        private void Update() { RegisterRuntime.Tick(); }
     }
 
     internal sealed partial class RegisterRuntime
@@ -88,8 +89,9 @@ namespace CafeRegisterCategories
                 }
                 ready = true;
                 InstallOrderLimit(table, takeaway);
+                InstallMenuRefresh();
                 SceneManager.activeSceneChanged += SceneChanged;
-                log.LogInfo("Cafe Register Categories v0.1.1 Build 2 Experimental: both native register pages patched.");
+                log.LogInfo("Cafe Register Categories v0.1.2 Build 3 Experimental: both native register pages patched.");
             }
             catch (Exception ex)
             {
@@ -165,7 +167,7 @@ namespace CafeRegisterCategories
                 if (api == null) { log.LogInfo("Cafe Mod Manager absent; config remains available."); return; }
                 string id = Plugin.Id;
                 Action<string,object[]> call = (name,args) => AccessTools.Method(api, name).Invoke(null,args);
-                call("RegisterPage", new object[] { id, "Cafe Register Categories", "0.1.1 Build 2",
+                call("RegisterPage", new object[] { id, "Cafe Register Categories", "0.1.2 Build 3",
                     new Action(() => { enabled.Value = true; quantities.Value = true; largerOrders.Value = true; maxOrderItems.Value = 20; config.Save(); RefreshOpenPages(); }), null });
                 call("AddToggle", new object[] { id, "Register", "Category tabs and search", "Organize native menu products without changing orders.",
                     new Func<bool>(() => enabled.Value), new Action<bool>(v => { enabled.Value = v; config.Save(); RefreshOpenPages(); }), new Func<bool>(() => ready) });
@@ -193,7 +195,7 @@ namespace CafeRegisterCategories
         private void SceneChanged(Scene previous, Scene next)
         {
             foreach (PageView view in views.Values.ToArray()) view.Dispose();
-            views.Clear(); openPages.Clear();
+            views.Clear(); openPages.Clear(); ResetMenuRefresh();
         }
 
         private static void TileInitialized(object __instance, object[] __args)
@@ -230,7 +232,11 @@ namespace CafeRegisterCategories
         private static void AfterLoad(object __instance)
         {
             var p = active;
-            if (p != null && p.ready && p.enabled.Value && __instance is Component page) p.Attach(page);
+            if (p != null && p.ready && __instance is Component page)
+            {
+                p.RecordLoadedMenu(page);
+                if(p.enabled.Value) p.Attach(page);
+            }
         }
         private static void BeforeClear(object __instance) { var p = active; if (p != null && __instance is Component page) p.RemoveView(page); }
         private static void PageOpened(object __instance)
@@ -244,16 +250,17 @@ namespace CafeRegisterCategories
         {
             var p = active;
             if (p == null || !(__instance is Component page)) return;
-            p.RemoveView(page); p.openPages.Remove(page);
+            p.RemoveView(page); p.openPages.Remove(page); p.ForgetMenu(page);
         }
         private static void OrderUpdated(object __instance, object[] __args)
         {
             var p = active;
             if (p == null || !(__instance is Component page)) return;
+            bool allowed = __args.Length == 0 || (__args[0] is bool removable && removable);
+            p.lastRemovable[page] = allowed;
             PageView view;
             if (p.views.TryGetValue(page, out view))
             {
-                bool allowed = __args.Length == 0 || (__args[0] is bool removable && removable);
                 try { view.RefreshQuantities(allowed); } catch (Exception e) { p.log.LogWarning("Quantity update failed: " + e.Message); }
             }
         }
@@ -283,9 +290,12 @@ namespace CafeRegisterCategories
                 }
                 if (items.Count == 0) return;
                 view = new PageView(this, page, container, items);
+                BrowseState browse;
+                if (pendingBrowse.TryGetValue(page,out browse)) view.SetBrowse(browse);
                 view.Install(quantities.Value);
                 views.Add(page, view);
-                view.RefreshQuantities(page.GetType().Name == "TakeAwayOrderPage");
+                bool removable;
+                view.RefreshQuantities(lastRemovable.TryGetValue(page,out removable) ? removable : page.GetType().Name == "TakeAwayOrderPage");
                 log.LogInfo("Register categories attached: " + page.GetType().Name + ", " + items.Count + " native products.");
             }
             catch (Exception e)

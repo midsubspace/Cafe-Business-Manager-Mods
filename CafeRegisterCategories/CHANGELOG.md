@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.2 Build 3 Experimental
+- Detect changes to the active or most recent native menu, including saved edits and scheduled switches.
+- Reload only native menu tiles, not the existing cart, seats or confirmation flow.
+- Preserve category and search when possible; defer refresh while a native options popup or search input is active.
+- Includes Build 2 larger orders and layout corrections. Live testing pending.
+
 ## v0.1.1 Build 2 Experimental
 - Fixed first-row overlap by compacting the toolbar, reserving viewport space and checking actual grid geometry to add missing top padding.
 - Moved quantity controls to the bottom-right of product tiles.
