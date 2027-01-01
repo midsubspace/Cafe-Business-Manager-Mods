@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0 Build 6 Experimental
+- Added persistent Free Placement toggle integration for the separate FreePlacement DLL; disabled if unavailable.
+- Extended the responsive settings layout with a dedicated placement row. Restore defaults disables the optional mod.
+- No change to existing wholesale/drone delivery, pricing or fee hooks. Build 5 preserved; live test required.
+
 ## v0.2.0 Build 5 Experimental — 2027-01-01
 - Replaced the translucent IMGUI settings window with an opaque, responsive two-column modal and fullscreen dim layer.
 - Added distinct ON/OFF switches, grouped delivery and pricing controls, readable location status and coordinates, clearer actions and shortcuts.

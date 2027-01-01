@@ -1,13 +1,15 @@
-name: Build Wholesale Delivery Redirect
+name: Build Cafe Business Manager Mods
 on:
   push:
     branches: [main]
     paths:
       - 'WholesaleDeliveryRedirect/**'
+      - 'FreePlacement/**'
       - '.github/workflows/build.yml'
   pull_request:
     paths:
       - 'WholesaleDeliveryRedirect/**'
+      - 'FreePlacement/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 permissions:
@@ -49,6 +51,11 @@ jobs:
         run: |
           dotnet build WholesaleDeliveryRedirect/WholesaleDeliveryRedirect.csproj -c Release "-p:GameReferences=$env:GAME_REFERENCES"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile Free Placement DLL
+        shell: pwsh
+        run: |
+          dotnet build FreePlacement/FreePlacement.csproj -c Release "-p:GameReferences=$env:GAME_REFERENCES"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package and verify installable ZIP
         shell: pwsh
         run: |
@@ -63,7 +70,7 @@ jobs:
           Copy-Item 'WholesaleDeliveryRedirect/README.md' "$plugin/README.txt"
           Copy-Item 'WholesaleDeliveryRedirect/CHANGELOG.md' "$plugin/CHANGELOG.txt"
           New-Item -ItemType Directory -Force dist | Out-Null
-          $zip = 'dist/WholesaleDeliveryRedirect-v0.2.0-Build5-Experimental.zip'
+          $zip = 'dist/WholesaleDeliveryRedirect-v0.2.0-Build6-Experimental.zip'
           Compress-Archive -Path "$stage/BepInEx" -DestinationPath $zip -Force
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
@@ -76,8 +83,48 @@ jobs:
           Get-FileHash $zip -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: WholesaleDeliveryRedirect-v0.2.0-Build5-Experimental
-          path: dist/WholesaleDeliveryRedirect-v0.2.0-Build5-Experimental.zip
+          name: WholesaleDeliveryRedirect-v0.2.0-Build6-Experimental
+          path: dist/WholesaleDeliveryRedirect-v0.2.0-Build6-Experimental.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Package and verify Free Placement ZIPs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $standalone = Join-Path $env:RUNNER_TEMP 'free-placement-standalone'
+          $bundle = Join-Path $env:RUNNER_TEMP 'free-placement-bundle'
+          $plugin = Join-Path $standalone 'BepInEx/plugins/FreePlacement'
+          New-Item -ItemType Directory -Force $plugin | Out-Null
+          $dll = 'FreePlacement/bin/Release/net472/FreePlacement.dll'
+          $assembly = [System.Reflection.AssemblyName]::GetAssemblyName((Resolve-Path $dll).Path)
+          if ($assembly.Name -ne 'FreePlacement' -or $assembly.Version.ToString() -ne '0.1.0.0') { throw 'Unexpected Free Placement assembly identity' }
+          Copy-Item $dll $plugin
+          Copy-Item 'FreePlacement/README.md' "$plugin/README.txt"
+          Copy-Item 'FreePlacement/CHANGELOG.md' "$plugin/CHANGELOG.txt"
+          New-Item -ItemType Directory -Force $bundle | Out-Null
+          Copy-Item "$standalone/BepInEx" $bundle -Recurse
+          Copy-Item "$env:RUNNER_TEMP/wholesale-package/BepInEx/plugins/WholesaleDeliveryRedirect" "$bundle/BepInEx/plugins" -Recurse
+          $freeFiles = @('BepInEx/plugins/FreePlacement/FreePlacement.dll', 'BepInEx/plugins/FreePlacement/README.txt', 'BepInEx/plugins/FreePlacement/CHANGELOG.txt')
+          $hostFiles = @('BepInEx/plugins/WholesaleDeliveryRedirect/WholesaleDeliveryRedirect.dll', 'BepInEx/plugins/WholesaleDeliveryRedirect/README.txt', 'BepInEx/plugins/WholesaleDeliveryRedirect/CHANGELOG.txt')
+          function Write-VerifiedZip($source, $zip, $expected) {
+            Compress-Archive -Path "$source/BepInEx" -DestinationPath $zip -Force
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+            try {
+              $files = @($archive.Entries | Where-Object { $_.Name } | ForEach-Object { $_.FullName.Replace('\','/') })
+              if (Compare-Object ($files | Sort-Object) ($expected | Sort-Object)) { throw "Unexpected ZIP entries: $files" }
+              $files | Write-Host
+            } finally { $archive.Dispose() }
+            Get-FileHash $zip -Algorithm SHA256 | Format-List
+          }
+          Write-VerifiedZip $bundle 'dist/FreePlacement-v0.1.0-Build1-Experimental.zip' ($freeFiles + $hostFiles)
+          Write-VerifiedZip $standalone 'dist/FreePlacement-v0.1.0-Build1-Experimental-Standalone.zip' $freeFiles
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FreePlacement-v0.1.0-Build1-Experimental
+          path: |
+            dist/FreePlacement-v0.1.0-Build1-Experimental.zip
+            dist/FreePlacement-v0.1.0-Build1-Experimental-Standalone.zip
           if-no-files-found: error
           retention-days: 30
   publish:
@@ -89,7 +136,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: WholesaleDeliveryRedirect-v0.2.0-Build5-Experimental
+          name: WholesaleDeliveryRedirect-v0.2.0-Build6-Experimental
           path: dist
       - name: Publish verified direct installation ZIP
         shell: pwsh
@@ -98,16 +145,50 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = 'wholesale-delivery-redirect-v0.2.0-build5'
-          $zip = 'dist/WholesaleDeliveryRedirect-v0.2.0-Build5-Experimental.zip'
+          $tag = 'wholesale-delivery-redirect-v0.2.0-build6'
+          $zip = 'dist/WholesaleDeliveryRedirect-v0.2.0-Build6-Experimental.zip'
           if (!(Test-Path $zip)) { throw 'Verified installation ZIP missing' }
           gh release view $tag --json tagName 2>$null
           if ($LASTEXITCODE -eq 0) { Write-Host 'Version already published; refusing to overwrite.'; exit 0 }
-          gh release create $tag $zip --target $env:GITHUB_SHA --prerelease --title 'Wholesale Delivery Redirect v0.2.0 Build 5 Experimental' --notes 'Experimental - live testing required. Download the ZIP asset directly (not the Actions artifact wrapper), extract to the game root with BepInEx installed. Redesigned opaque settings panel, responsive layout, clearer delivery controls and modal input shield. Includes optional drone redirect, wholesale prices and fee removal. Pricing and fee overrides default OFF. Back up saves.'
+          gh release create $tag $zip --target $env:GITHUB_SHA --prerelease --title 'Wholesale Delivery Redirect v0.2.0 Build 6 Experimental' --notes 'Experimental - live testing required. Download the ZIP asset directly (not the Actions artifact wrapper), extract to the game root with BepInEx installed. Adds optional Free Placement settings integration; Free Placement is a separate DLL. Preserves confirmed Build 5 menu design. Includes optional drone redirect, wholesale prices and fee removal. Pricing and fee overrides default OFF. Back up saves.'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $releaseJson = gh release view $tag --json isPrerelease,assets,url
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $release = $releaseJson | ConvertFrom-Json
           $asset = @($release.assets | Where-Object { $_.name -eq (Split-Path $zip -Leaf) })
           if (!$release.isPrerelease -or $asset.Count -ne 1 -or $asset[0].size -ne (Get-Item $zip).Length) { throw "Release verification failed" }
+          $releaseJson | Write-Host
+  publish-free-placement:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FreePlacement-v0.1.0-Build1-Experimental
+          path: dist
+      - name: Publish verified direct installation ZIPs
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'free-placement-v0.1.0-build1'
+          $bundle = 'dist/FreePlacement-v0.1.0-Build1-Experimental.zip'
+          $standalone = 'dist/FreePlacement-v0.1.0-Build1-Experimental-Standalone.zip'
+          if (!(Test-Path $bundle) -or !(Test-Path $standalone)) { throw 'Verified ZIP missing' }
+          gh release view $tag --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) { Write-Host 'Version already published; refusing to overwrite.'; exit 0 }
+          gh release create $tag $bundle $standalone --target $env:GITHUB_SHA --prerelease --title 'Free Placement v0.1.0 Build 1 Experimental' --notes 'Experimental. Default OFF. Download the main ZIP for Free Placement plus the updated Build 6 Mod Settings host. Standalone ZIP is config-only if host is not installed. Extract directly into the BepInEx game root; no nested ZIP. Free placement relaxes overlap/surface checks on native item placement only. Back up saves; live testing required.'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $releaseJson = gh release view $tag --json isPrerelease,assets,url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $release = $releaseJson | ConvertFrom-Json
+          foreach ($zip in @($bundle,$standalone)) {
+            $asset = @($release.assets | Where-Object { $_.name -eq (Split-Path $zip -Leaf) })
+            if (!$release.isPrerelease -or $asset.Count -ne 1 -or $asset[0].size -ne (Get-Item $zip).Length) { throw "Release verification failed for $zip" }
+          }
           $releaseJson | Write-Host

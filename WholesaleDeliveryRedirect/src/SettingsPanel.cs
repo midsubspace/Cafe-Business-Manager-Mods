@@ -11,7 +11,7 @@ namespace CafeWholesaleDeliveryRedirect
 {
     internal sealed partial class RedirectRuntime
     {
-        private const float PanelWidth = 932f, PanelHeight = 640f;
+        private const float PanelWidth = 932f, PanelHeight = 724f;
         private static readonly Color Panel = new Color32(18, 27, 42, 255);
         private static readonly Color Card = new Color32(28, 40, 57, 255);
         private static readonly Color RowHover = new Color32(38, 53, 73, 255);
@@ -151,7 +151,7 @@ namespace CafeWholesaleDeliveryRedirect
                 Fill(new Rect(0, 0, PanelWidth, PanelHeight), Panel, 18);
                 Fill(new Rect(24, 22, 4, 48), Accent, 2);
                 Label(new Rect(40, 18, 770, 35), "Wholesale Delivery Redirect", 29, Text, true);
-                Label(new Rect(40, 55, 740, 20), "MOD SETTINGS  /  v0.2.0 Build 5 Experimental", 13, Muted, false);
+                Label(new Rect(40, 55, 740, 20), "MOD SETTINGS  /  v0.2.0 Build 6 Experimental", 13, Muted, false);
                 if (ActionButton(new Rect(850, 24, 58, 42), "Close", false, true)) { CloseSettings(); return; }
                 Fill(new Rect(24, 88, 884, 1), Border);
 
@@ -182,15 +182,17 @@ namespace CafeWholesaleDeliveryRedirect
                 Label(new Rect(568, 492, 322, 46), remember.Value ? "Saved points are scene-specific." : "The point is kept for this session only.", 13, Muted, false, TextAnchor.UpperLeft, true);
                 if (changed) SaveSettings();
 
-                Fill(new Rect(24, 570, 884, 1), Border);
-                Label(new Rect(24, 584, 480, 19), "F7  Aim / stand     Shift+F7  Stand     F8  Reset     F9  Close", 13, Muted, false);
-                Label(new Rect(24, 608, 460, 18), "Settings save automatically", 12, Accent, false);
-                if (ActionButton(new Rect(574, 586, 188, 38), confirmDefaults ? "Confirm restore" : "Restore defaults", false, true))
+                Fill(new Rect(24, 568, 884, 70), Card, 12);
+                DrawFreePlacement(new Rect(38, 572, 856, 62));
+                Fill(new Rect(24, 654, 884, 1), Border);
+                Label(new Rect(24, 668, 480, 19), "F7  Aim / stand     Shift+F7  Stand     F8  Reset     F9  Close", 13, Muted, false);
+                Label(new Rect(24, 692, 460, 18), "Settings save automatically", 12, Accent, false);
+                if (ActionButton(new Rect(574, 670, 188, 38), confirmDefaults ? "Confirm restore" : "Restore defaults", false, true))
                 {
-                    if (confirmDefaults) { RestoreDefaults(); confirmDefaults = false; }
+                    if (confirmDefaults) { RestoreDefaults(); SetExternalPlacement(false); confirmDefaults = false; }
                     else confirmDefaults = true;
                 }
-                if (ActionButton(new Rect(774, 586, 134, 38), "Done", true, true)) CloseSettings();
+                if (ActionButton(new Rect(774, 670, 134, 38), "Done", true, true)) CloseSettings();
             }
             finally
             {
@@ -229,20 +231,68 @@ namespace CafeWholesaleDeliveryRedirect
 
         private bool Switch(Rect row, ConfigEntry<bool> entry, string title, string detail, bool supported)
         {
-            bool clicked = Hit(row, supported);
+            bool clicked = DrawSwitch(row, entry.Value, title, detail, supported);
             if (clicked) entry.Value = !entry.Value;
+            return clicked;
+        }
+
+        private bool DrawSwitch(Rect row, bool value, string title, string detail, bool supported)
+        {
+            bool clicked = Hit(row, supported);
+            if (clicked) value = !value;
             bool hover = supported && row.Contains(Event.current.mousePosition);
             if (hover) Fill(row, RowHover, 8);
             Label(new Rect(row.x + 6, row.y + 7, row.width - 105, 24), title, 16, supported ? Text : Muted, true);
             Label(new Rect(row.x + 6, row.y + 32, row.width - 95, 32),
-                supported ? detail : "Unavailable on this game version", 12, Muted, false, TextAnchor.UpperLeft, true);
+                supported ? detail : (title == "Free placement" ? detail : "Unavailable on this game version"), 12, Muted, false, TextAnchor.UpperLeft, true);
             Rect toggle = new Rect(row.xMax - 80, row.y + 16, 70, 29);
-            bool on = supported && entry.Value;
+            bool on = supported && value;
             Fill(toggle, on ? Accent : Off, 14);
             Fill(new Rect(on ? toggle.xMax - 24 : toggle.x + 4, toggle.y + 4, 21, 21), Color.white, 11);
             Label(new Rect(on ? toggle.x + 5 : toggle.x + 26, toggle.y + 1, 38, 27),
                 supported ? (on ? "ON" : "OFF") : "N/A", 10, on ? Ink : Text, true, TextAnchor.MiddleCenter);
             return clicked;
+        }
+
+        // Optional sibling mod; delivery mod still works without it.
+        private static Type placementApi;
+        private static bool placementApiChecked;
+        private static Type PlacementApi()
+        {
+            if (!placementApiChecked)
+            {
+                placementApiChecked = true;
+                placementApi = AccessTools.TypeByName("CafeFreePlacement.FreePlacementApi");
+            }
+            return placementApi;
+        }
+
+        private void DrawFreePlacement(Rect row)
+        {
+            try
+            {
+                Type api = PlacementApi();
+                bool available = api != null && (bool)AccessTools.Property(api, "IsAvailable").GetValue(null, null);
+                bool value = available && (bool)AccessTools.Property(api, "Enabled").GetValue(null, null);
+                if (DrawSwitch(row, value, "Free placement", available ?
+                    "Allow overlapping items, relaxed surface fit and snap overlap." : "Install or enable the Free Placement mod.", available))
+                    SetExternalPlacement(!value);
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning("Free Placement settings integration unavailable: " + e.Message);
+            }
+        }
+
+        private void SetExternalPlacement(bool value)
+        {
+            try
+            {
+                Type api = PlacementApi();
+                if (api != null && (bool)AccessTools.Property(api, "IsAvailable").GetValue(null, null))
+                    AccessTools.Method(api, "SetEnabled", new[] { typeof(bool) }).Invoke(null, new object[] { value });
+            }
+            catch (Exception e) { Logger.LogWarning("Free Placement toggle failed: " + e.Message); }
         }
 
         private static bool Hit(Rect r, bool enabled)
