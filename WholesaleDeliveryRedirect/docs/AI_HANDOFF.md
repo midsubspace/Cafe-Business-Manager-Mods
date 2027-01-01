@@ -8,3 +8,9 @@ Windows workflow downloads pinned public references and verifies the DLL/ZIP. Bu
 Build 2 addresses user report F7 did nothing. Log showed hook installed, other plugins' bootstraps destroyed in scene cleanup, no F7 logs. Plain service remains alive after bootstrap destruction; persistent driver recovered on scene events/native camera tick. New Unity Input System via reflection plus legacy fallback, native camera lookup, explicit diagnostics. Keep experimental until user confirms F7/F8 and wholesale boxes.
 
 Build 3: screenshots showed F7 detected but all placement attempts rejected. Native CameraManager.GetLookRay and PlayerController.GetPosition verified in IL; all-layer raycast with player filtering, native standing fallback and Shift+F7 explicit standing. Log saved coordinates. Test F7/Shift+F7, then order, F8 reset, and verify original drone deliveries. Keep experimental.
+
+
+## Build 4 handoff — 2026-12-31
+Build 3 baseline: 6c90e4a5d5f7f1d835df915cd150449027685aac (owner tested). Build 4 adds Settings.cs alongside Plugin.cs. Version 0.2.0, assembly 0.2.0.0, file 0.2.0.4. Review BepInEx logs for optional hook status. Test both pause/main settings, F7/Shift+F7/F8, independent redirect combinations including untouched other deliveries, reset/defaults, remember ON/OFF across launches, native drone animation and actual box placement. Compare online display/cart/charged wallet difference and delivered unit cost for both standard and express, exact wholesale item and package conversion, unmatched items, fees separately/together and toggling with populated cart. Test outside gameplay and across scene changes. Do not mark stable until user confirms. Release asset is single-layer ZIP; do not redistribute Actions wrapper. No game DLLs committed.
+
+Tracking: https://github.com/midsubspace/Cafe-Business-Manager-Mods/issues/2

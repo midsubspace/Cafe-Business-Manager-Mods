@@ -1,27 +1,21 @@
-# Wholesale Delivery Redirect v0.1.0 Build 3 Experimental
+# Wholesale Delivery Redirect v0.2.0 Build 4 Experimental
 
-For Cafe Business Manager, Unity 2022.3.62 Mono, BepInEx 5.4.23.6. **Experimental until tested in the live game.**
+Redirect wholesale and cafe drone orders to a custom location in your cafe. Build 3's native wholesale placement remains intact.
 
 ## Install
-Download the artifact from the repository's Windows build workflow. Extract the inner installable ZIP into the game's root folder (the folder containing the executable). The DLL belongs in `BepInEx/plugins/WholesaleDeliveryRedirect/`. BepInEx 5 must already be installed. Back up your save.
+1. Back up saves. Install BepInEx 5.4.23.6 (Windows x64).
+2. Download the **direct ZIP asset** from [GitHub prereleases](https://github.com/midsubspace/Cafe-Business-Manager-Mods/releases), not the Actions artifact wrapper.
+3. Extract into the game root so the DLL is at `BepInEx/plugins/WholesaleDeliveryRedirect/WholesaleDeliveryRedirect.dll`. Replace the previous DLL; remove duplicate installations.
+4. Launch the game and check the BepInEx log for Build 4 hook status.
 
-## Build 2 fix
+## Controls and defaults
+- F7: aim at floor; falls back to standing position. Shift+F7: explicitly stand. F8: reset to native points.
+- Open **Mod Settings** in the pause or main menu (native-looking button when native layout supports it, otherwise overlay button; F9 while menu is open).
+- Wholesale redirect ON; drone redirect ON; remember location ON.
+- Wholesale pricing for drone orders OFF; remove drone fees OFF. Independent options; no pricing change unless enabled.
+- Set standing location is gameplay-only. Reset clears the custom point. Restore defaults resets options and clears location. Close saves.
+- Remember OFF retains the current session location only and clears the stored location. The anchor is scene-specific.
+- Drone packages appear at the custom point; drone flight follows its original route. Existing orders preserve native purchase costs. Shop price changes apply on catalog refresh; reopen online shop and review your cart.
 
-Build 1's bootstrap could be removed by the game's scene cleanup, stopping F7/F8 and unpatching delivery redirection. Build 2 keeps an independent persistent runtime, restores it on scene changes and native camera ticks, and supports Unity's Input System with legacy fallback. The BepInEx log records startup, runtime ticking, key detection, and any placement failures.
-
-## Build 3 placement fix
-
-Build 2 correctly detected F7 but rejected the location. Build 3 uses the native game look ray, includes all physics layers and ignores player colliders. If it cannot find a suitable aimed floor, it uses the native player's standing position; Shift+F7 explicitly chooses the standing position. The toast identifies which method saved the point, and the log includes coordinates and raycast details.
-
-## Use
-- **F7**: aim at an open floor and save its position; falls back to your standing position if the aimed floor is rejected.
-- **Shift+F7**: save where you are standing without aiming.
-- **F8**: reset to the normal wholesale location.
-- New wholesale deliveries use the saved point; an already-started batch retains its original selection.
-- Your point persists in `BepInEx/config/local.cafe.wholesaleredirect.cfg` (scene-scoped, not save-specific). If switching cafes or saves within the same city scene, reset or reselect.
-- Default is the original delivery point. The mod never changes drone delivery or art-gallery delivery, prices, quantities, or order creation.
-
-The native drop-off coroutine is patched solely at its spawn-position calculation for `WholesaleMarket_1`. No post-spawn teleportation, duplicate item creation, or drone flight changes. The game still applies its own small random spawn offsets and rotation. Choose plenty of clear space; Build 3 validates floor orientation for the aim ray but does not guarantee that boxes fit, and the standing fallback can overlap nearby objects. If the expected native method layout changes, the plugin fails closed to vanilla. Prior prototype's F6/drone config is ignored.
-
-## Build
-GitHub Actions Windows runner downloads public Unity 2022.3.62 references from the BepInEx Unity Libraries repository and BepInEx 5.4.23.6 from its official GitHub release. It compiles the DLL, verifies its assembly identity and ZIP contents, then uploads the installable archive. No game DLLs or dependency binaries are committed or packaged.
+## Status
+Experimental; runtime tests pending. Compatible API inspection based on supplied Mono game assemblies and BepInEx 5.4.23.6; no proprietary assemblies in this repository. Build 3 confirmed by the user and preserved at commit `6c90e4a5d5f7f1d835df915cd150449027685aac`.

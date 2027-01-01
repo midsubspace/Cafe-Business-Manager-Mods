@@ -14,7 +14,7 @@ using UnityEngine.SceneManagement;
 
 namespace CafeWholesaleDeliveryRedirect
 {
-    [BepInPlugin(Id, "Wholesale Delivery Redirect", "0.1.0")]
+    [BepInPlugin(Id, "Wholesale Delivery Redirect", "0.2.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Id = "local.cafe.wholesaleredirect";
@@ -24,7 +24,7 @@ namespace CafeWholesaleDeliveryRedirect
         private void OnDestroy() { RedirectRuntime.ReportBootstrapDestroyed(); }
     }
 
-    internal sealed class RedirectRuntime
+    internal sealed partial class RedirectRuntime
     {
         private const string Id = Plugin.Id;
         private const string DeliveryType = "Game.Runtime.Scripts.DeliverySystem.Deliveries.DropOffDelivery";
@@ -84,7 +84,8 @@ namespace CafeWholesaleDeliveryRedirect
         private void Initialize()
         {
             anchor = Config.Bind("Delivery", "CustomAnchor", "",
-                "F7 sets the delivery point; F8 clears it. Empty = native wholesale point. Scene|x,y,z");
+                "F7 sets the delivery point; F8 clears it. Empty = native delivery points. Scene|x,y,z");
+            InitializeSettings();
             try
             {
                 Type delivery = AccessTools.TypeByName(DeliveryType);
@@ -104,7 +105,8 @@ namespace CafeWholesaleDeliveryRedirect
                 harmony = new Harmony(Id);
                 harmony.Patch(moveNext, transpiler: new HarmonyMethod(typeof(RedirectRuntime), nameof(RewriteSpawn)));
                 ready = true;
-                Logger.LogInfo("v0.1.0 Build 3 Experimental: native wholesale spawn hook installed. F7 set; F8 reset.");
+                InstallExtensions();
+                Logger.LogInfo("v0.2.0 Build 4 Experimental: native wholesale spawn hook installed. F7 set; F8 reset.");
                 Application.quitting += OnQuit;
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 SceneManager.activeSceneChanged += OnActiveSceneChanged;
@@ -156,7 +158,7 @@ namespace CafeWholesaleDeliveryRedirect
             Logger.LogInfo("Delivery hook and hotkeys retained after scene load: " + scene.name);
         }
 
-        private void OnActiveSceneChanged(Scene previous, Scene next) { EnsureRuntime(); }
+        private void OnActiveSceneChanged(Scene previous, Scene next) { ClearMenu(); EnsureRuntime(); }
 
         private void OnQuit()
         {
@@ -214,12 +216,18 @@ namespace CafeWholesaleDeliveryRedirect
 
         private Selection ReadSelection(object iterator)
         {
-            string[] parts = anchor.Value.Split('|');
+            if (!wholesaleRedirect.Value) return new Selection();
+            return ReadAnchor("wholesale");
+        }
+
+        private Selection ReadAnchor(string kind)
+        {
+            string[] parts = sessionAnchor.Split('|');
             Vector3 position;
             string scene = SceneManager.GetActiveScene().name;
             if (parts.Length != 2 || parts[0] != scene || !TryParse(parts[1], out position))
                 return new Selection();
-            Logger.LogInfo("Redirecting native wholesale delivery to " + Format(position));
+            Logger.LogInfo("Redirecting native " + kind + " delivery to " + Format(position));
             return new Selection(scene, position);
         }
 
@@ -229,9 +237,10 @@ namespace CafeWholesaleDeliveryRedirect
             if (!firstTick)
             {
                 firstTick = true;
-                Logger.LogInfo("Persistent wholesale runtime is ticking (Build 3).");
+                Logger.LogInfo("Persistent wholesale runtime is ticking (Build 4).");
             }
             if (!Application.isFocused) return;
+            TickSettings();
             bool set, reset, standing;
             ReadKeys(out set, out reset, out standing);
             if (!set && !reset) return;
@@ -241,9 +250,7 @@ namespace CafeWholesaleDeliveryRedirect
             {
                 if (reset)
                 {
-                    anchor.Value = "";
-                    Config.Save();
-                    Notify("Wholesale delivery reset to original point.");
+                    ResetAnchor();
                 }
                 else Capture(standing);
             }
@@ -393,10 +400,10 @@ namespace CafeWholesaleDeliveryRedirect
                 Notify("Invalid delivery coordinates; previous point kept.");
                 return;
             }
-            anchor.Value = scene + "|" + Format(point);
-            Config.Save();
-            Logger.LogInfo("Saved custom wholesale anchor: " + scene + " " + Format(point) + " (" + source + ")");
-            Notify("Wholesale delivery point saved (" + source + ").");
+            sessionAnchor = scene + "|" + Format(point);
+            SaveSettings();
+            Logger.LogInfo("Saved custom delivery anchor: " + scene + " " + Format(point) + " (" + source + ")");
+            Notify("Delivery point saved (" + source + ").");
         }
 
         private bool TryFloor(Ray ray, float maxDistance, Component player, out RaycastHit result)
@@ -494,6 +501,7 @@ namespace CafeWholesaleDeliveryRedirect
 
         private void OnGUI()
         {
+            DrawSettings();
             if (Time.realtimeSinceStartup < messageUntil)
                 GUI.Box(new Rect(15, 15, 430, 35), message);
         }

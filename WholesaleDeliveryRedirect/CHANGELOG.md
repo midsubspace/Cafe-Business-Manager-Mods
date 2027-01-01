@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0 Build 4 Experimental — 2026-12-31
+- Native cafe drone box placement, independent redirects and location persistence.
+- Pause/main-menu Mod Settings with native layout cloning or safe overlay; F9 menu fallback.
+- Optional native wholesale online catalog pricing and drone fee removal, both off by default; retained cart refresh.
+- Verified package layout in CI; direct prerelease publication after successful build. Live testing pending.
+
 ## 0.1.0 Build 3 Experimental — 2026-12-30
 - Fixed placement rejection reported despite confirmed F7 detection.
 - Native CameraManager.GetLookRay, viewport fallback, all-layer floor raycasts, skip player colliders, report hit layer/normal and coordinates.
