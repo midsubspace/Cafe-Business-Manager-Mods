@@ -258,8 +258,8 @@ namespace CafeWholesaleDeliveryRedirect
         {
             bool clicked = Hit(r, enabled);
             bool hover = enabled && r.Contains(Event.current.mousePosition);
-            Color fill = !enabled ? new Color32(47, 59, 74, 255) : primary ?
-                (hover ? new Color32(143, 233, 206, 255) : Accent) : (hover ? RowHover : Border);
+            Color fill = !enabled ? (Color)new Color32(47, 59, 74, 255) : primary ?
+                (hover ? (Color)new Color32(143, 233, 206, 255) : Accent) : (hover ? RowHover : Border);
             Fill(r, fill, 7);
             Label(r, caption, 14, !enabled ? Muted : primary ? Ink : Text, true, TextAnchor.MiddleCenter);
             return clicked;
