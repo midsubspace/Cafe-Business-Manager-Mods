@@ -16,17 +16,14 @@ namespace CafeWholesaleDeliveryRedirect
     {
         private ConfigEntry<bool> wholesaleRedirect, droneRedirect, wholesalePrices, removeDroneFee, remember;
         private string sessionAnchor = "";
-        private bool droneReady, priceReady, feeReady, settingsOpen, repriceCart;
+        private bool droneReady, priceReady, feeReady, repriceCart;
         private static FieldInfo droneOwner, droneLocation;
         private static MethodInfo deliveryMethod, allItems, packageType, marketPrice;
         private static FieldInfo itemConfig;
         private static Type storeType;
         private static object wholesaleStore;
-        private Component menu;
         private object openShop;
         private bool refreshShop;
-        private GameObject nativeButton;
-        private PropertyInfo f9Key;
         private const string DroneType = "Game.Runtime.Scripts.DeliverySystem.Deliveries.DroneDelivery";
         private const string DroneBehaviour = "Game.Runtime.Scripts.DeliverySystem.Behaviours.DeliveryDroneBehaviour";
         private const string Shop = "Game.Runtime.Scripts.ShopSystem.";
@@ -125,18 +122,6 @@ namespace CafeWholesaleDeliveryRedirect
                 harmony.Patch(AccessTools.Method(online, "Close"), postfix: new HarmonyMethod(typeof(RedirectRuntime), nameof(ShopClosed)));
             }
             catch (Exception e) { Logger.LogWarning("Live online shop refresh unavailable; reopen shop after changes: " + e.Message); }
-            foreach (string panel in new[] {
-                "Game.Runtime.Scripts.View.Panels.PausePanel.PausePanel",
-                "Game.Runtime.Scripts.View.Panels.MainMenuPanel.MainMenuPanel" })
-            {
-                try
-                {
-                    Type t = AccessTools.TypeByName(panel);
-                    harmony.Patch(AccessTools.Method(t, "Open"), postfix: new HarmonyMethod(typeof(RedirectRuntime), nameof(MenuOpened)));
-                    harmony.Patch(AccessTools.Method(t, "Close"), postfix: new HarmonyMethod(typeof(RedirectRuntime), nameof(MenuClosed)));
-                }
-                catch (Exception e) { Logger.LogWarning("Menu hook unavailable for " + panel + ": " + e.Message); }
-            }
         }
 
         private static IEnumerable<CodeInstruction> RewriteDrone(IEnumerable<CodeInstruction> input)
@@ -294,107 +279,46 @@ namespace CafeWholesaleDeliveryRedirect
             catch (Exception e) { Logger.LogWarning("Reopen online shop to refresh display: " + e.Message); }
         }
 
-        private static void MenuOpened(object __instance) { active?.AttachMenu(__instance as Component); }
-        private static void MenuClosed(object __instance)
+        // Optional manager registration uses only BCL delegates. No hard dependency on
+        // the manager assembly; delivery hotkeys and native hooks work without it.
+        private void RegisterSettingsPage()
         {
-            if (active != null && ReferenceEquals(active.menu, __instance)) active.ClearMenu();
-        }
-
-        private void ClearMenu()
-        {
-            CloseSettings();
-            if (nativeButton != null) { nativeButton.SetActive(false); UnityEngine.Object.Destroy(nativeButton); }
-            nativeButton = null;
-            menu = null;
-        }
-
-        private void AttachMenu(Component panel)
-        {
-            if (panel == null) return;
-            ClearMenu();
-            menu = panel;
-            GameObject clone = null;
             try
             {
-                var template = AccessTools.Field(panel.GetType(), "_settingsButton").GetValue(panel) as Component;
-                if (template == null) return;
-                Transform parent = template.transform.parent;
-                if (parent == null || !parent.GetComponents<Component>().Any(c => c != null &&
-                    (c.GetType().Name == "VerticalLayoutGroup" || c.GetType().Name == "HorizontalLayoutGroup")))
-                    return; // Safe overlay fallback when native layout cannot accommodate another row.
-                clone = UnityEngine.Object.Instantiate(template.gameObject, parent);
-                clone.SetActive(false);
-                clone.name = "WholesaleDeliveryRedirect.ModSettings";
-                clone.transform.SetSiblingIndex(template.transform.GetSiblingIndex() + 1);
-                Type buttonType = AccessTools.TypeByName("UnityEngine.UI.Button");
-                Component button = clone.GetComponentInChildren(buttonType, true);
-                if (button == null) throw new InvalidOperationException("No native button in template.");
-                PropertyInfo click = AccessTools.Property(buttonType, "onClick");
-                object ev = Activator.CreateInstance(click.PropertyType);
-                click.SetValue(button, ev, null);
-                AccessTools.Method(ev.GetType(), "AddListener", new[] { typeof(UnityAction) })
-                    .Invoke(ev, new object[] { new UnityAction(OpenSettings) });
-                bool labeled = false;
-                foreach (Component c in clone.GetComponentsInChildren<Component>(true))
-                {
-                    if (c == null) continue;
-                    string type = c.GetType().Name;
-                    if (type == "MainMenuButton" || type.Contains("LocalizedTextBinder"))
-                    {
-                        if (c is Behaviour behaviour) behaviour.enabled = false;
-                        continue;
-                    }
-                    if (type != "TextMeshProUGUI" && type != "Text") continue;
-                    PropertyInfo label = AccessTools.Property(c.GetType(), "text");
-                    if (label != null && label.CanWrite) { label.SetValue(c, "Mod Settings", null); labeled = true; }
-                }
-                if (!labeled) throw new InvalidOperationException("No native label in template.");
-                nativeButton = clone;
-                clone.SetActive(true);
-                Logger.LogInfo("Native-styled Mod Settings button added to " + panel.GetType().Name);
+                Type api = AccessTools.TypeByName("CafeModManager.SettingsRegistry");
+                if (api == null) { Logger.LogInfo("Cafe Mod Manager not installed; delivery hotkeys/config still available."); return; }
+                string id = Plugin.Id;
+                Action<string, object[]> call = (name, args) => AccessTools.Method(api, name).Invoke(null, args);
+                call("RegisterPage", new object[] { id, "Wholesale Delivery Redirect", "0.2.0 Build 7", new Action(RestoreDefaults), new Action(() => { SaveSettings(); RefreshOpenShop(); }) });
+                Action<string, string, string, ConfigEntry<bool>, Func<bool>, Action> toggle =
+                    (section, label, description, entry, available, changed) =>
+                    call("AddToggle", new object[] { id, section, label, description,
+                        new Func<bool>(() => entry.Value),
+                        new Action<bool>(value => { entry.Value = value; changed?.Invoke(); SaveSettings(); }), available });
+                toggle("Redirection", "Wholesale deliveries", "Send wholesale boxes to your custom point.", wholesaleRedirect, () => ready, null);
+                toggle("Redirection", "Drone deliveries", "Send drone boxes to your custom point.", droneRedirect, () => droneReady, null);
+                toggle("Pricing", "Wholesale pricing", "Use available wholesale prices for drone orders.", wholesalePrices, () => priceReady, () => { repriceCart = true; refreshShop = true; });
+                toggle("Pricing", "Remove drone fees", "Waive native drone delivery charges.", removeDroneFee, () => feeReady, () => refreshShop = true);
+                call("AddNote", new object[] { id, "Pricing", "Review your online cart after changing prices or fees. Reopen the shop if prices have not refreshed." });
+                call("AddStatus", new object[] { id, "Delivery location", "Current anchor", new Func<string>(LocationStatus) });
+                call("AddAction", new object[] { id, "Delivery location", "Set standing location", "Use your current gameplay position.", new Action(() => Capture(true)),
+                    new Func<bool>(() => SceneManager.GetActiveScene().name.StartsWith("InGame_", StringComparison.Ordinal)) });
+                call("AddAction", new object[] { id, "Delivery location", "Reset location", "Restore the native delivery points.", new Action(ResetAnchor), new Func<bool>(() => sessionAnchor.Length != 0) });
+                toggle("Delivery location", "Remember location", "Keep the scene-specific point between sessions.", remember, () => true, null);
+                call("AddNote", new object[] { id, "Delivery location", "F7 aim / stand — Shift+F7 stand — F8 reset." });
+                Logger.LogInfo("Registered Wholesale Delivery Redirect with Cafe Mod Manager.");
             }
-            catch (Exception e)
-            {
-                if (clone != null) { clone.SetActive(false); UnityEngine.Object.Destroy(clone); }
-                Logger.LogWarning("Using overlay Mod Settings button: " + e.Message);
-            }
+            catch (Exception e) { Logger.LogWarning("Cafe Mod Manager registration unavailable: " + e.Message); }
         }
 
-        private void OpenSettings()
+        private string LocationStatus()
         {
-            if (settingsOpen || menu == null) return;
-            settingsOpen = true;
-            confirmDefaults = false;
-            BlockNativeMenu();
+            string[] parts = sessionAnchor.Split('|');
+            Vector3 point;
+            if (parts.Length != 2 || !TryParse(parts[1], out point)) return "Native delivery points";
+            string scene = parts[0].StartsWith("InGame_", StringComparison.Ordinal) ? parts[0].Substring(7).Replace('_', ' ') : parts[0];
+            return (parts[0] == SceneManager.GetActiveScene().name ? "Active: " : "Saved: ") + scene + "  |  " +
+                string.Format(System.Globalization.CultureInfo.InvariantCulture, "X {0:F1}   Y {1:F1}   Z {2:F1}", point.x, point.y, point.z);
         }
-
-        private void CloseSettings()
-        {
-            bool wasOpen = settingsOpen;
-            settingsOpen = false;
-            confirmDefaults = false;
-            ReleaseNativeMenu();
-            if (wasOpen) { SaveSettings(); RefreshOpenShop(); }
-        }
-        private void TickSettings()
-        {
-            if (menu == null || !menu.gameObject.activeInHierarchy) { if (settingsOpen || nativeButton != null) ClearMenu(); return; }
-            // F9 works at native menus even when native cloning is unavailable.
-            bool pressed = false;
-            try
-            {
-                if (keyboardCurrent != null)
-                {
-                    if (f9Key == null) f9Key = AccessTools.Property(keyboardCurrent.PropertyType, "f9Key");
-                    object keyboard = keyboardCurrent.GetValue(null, null);
-                    if (keyboard != null && f9Key != null && wasPressed != null)
-                        pressed = (bool)wasPressed.GetValue(f9Key.GetValue(keyboard, null), null);
-                }
-                if (!pressed && !legacyUnavailable) pressed = Input.GetKeyDown(KeyCode.F9);
-            }
-            catch { }
-            if (pressed) { if (settingsOpen) CloseSettings(); else OpenSettings(); }
-        }
-
     }
 }

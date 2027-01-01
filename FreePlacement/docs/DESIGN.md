@@ -5,3 +5,5 @@ Inspected provided Game.Runtime.dll metadata and IL. ItemInteractionHandler.Hand
 Both base and WallAndWindowPlacementConfig.IsSurface overrides patched. Methods and return signatures checked before installing; partial installation rolled back. Config and Harmony patches remain static through bootstrap scene cleanup. No proprietary game assemblies are referenced or committed.
 
 Build 6 menu discovers the optional public API through reflection. The mod also works from BepInEx config without host. Default OFF. Confirm UI and native preview/commit in live testing; never claim every world coordinate or structural spot is valid.
+
+Build 2 registers its own page via the optional Cafe Mod Manager API v1 with a soft BepInEx dependency, preserving config and all Build 1 placement hooks. Manager is not required for config-only operation; no delivery dependency.

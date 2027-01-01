@@ -1,0 +1,7 @@
+# Design notes
+
+- Independent menu runtime owns Harmony Open/Close hooks for PausePanel and MainMenuPanel, native launcher cloning when layout supports it, safe overlay launcher otherwise, F9 input reflection or legacy fallback, persistent scene-safe driver and UGUI input shielding. UI renderer reused from Build 5 with scrollable sidebar and provider content.
+- Only the manager owns native menu hooks. Delivery Build 7 removes all old menu code, Free Placement Build 2 registers directly. Both mods soft-depend on manager for load order but use only standard delegates through reflection. Config IDs and native gameplay patches unchanged.
+- Registry is BCL-only, unique IDs map to pages; dynamic provider versions/rows and per-mod callbacks. No manager references to mods. API v1 documented. Current providers register after their hook initialization; callback errors contained. Restore defaults only selected mod. Close triggers each page's onClose for deferred work.
+- Standalone manager ZIP, separate provider ZIPs and single-layer migration bundle with all three DLLs. CI verifies exact paths and assembly identities. No proprietary assemblies committed.
+- Runtime tests: menu with zero/one/both providers; F9, main/pause menus, one button, selection/scroll, switches, per-provider reset, closing and native interaction restoration, scene transition, provider missing, preserved config, old DLL overwrite, and independent mod removal. Verify delivery and placement behavior separately.

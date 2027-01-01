@@ -23,3 +23,6 @@ Owner live test: Build 5 redesigned interface confirmed working (user reported "
 
 ## Build 6
 Optional Free Placement integration; separate DLL and config; Build 5 confirmed UI remains fallback. Issue #3 tracks new mod. Build 6 changes only panel layout/external API calls and version metadata, not delivery logic. Verify toggle persists and old options remain.
+
+## Build 7
+Independent Cafe Mod Manager host replaces previous delivery-owned UI; version 0.2.0 file 0.2.0.7. Test migration from Build 6 retaining config/coordinates, verify one menu only, delivery toggle/callback behavior, and delivery-only installation with hotkeys. Existing confirmed Build 5 remains available.

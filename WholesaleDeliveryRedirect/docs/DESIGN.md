@@ -47,3 +47,6 @@ Live test update: owner confirmed the Build 5 redesigned interface works. Detail
 
 ## Build 6 optional Free Placement integration
 Separate CafeFreePlacement.FreePlacementApi exposed via reflection (IsAvailable, Enabled, SetEnabled(bool)); no compile/load dependency. Dedicated placement row in responsive settings modal; defaults reset companion toggle OFF. Existing delivery hooks unchanged. Original Build 5 baseline release remains available.
+
+## Build 7 framework migration
+Cafe Mod Manager owns the shared settings window. Register delivery settings through BCL delegate reflection API v1 with soft BepInEx dependency. No direct code/UI dependency; no native menu patches remain in delivery DLL. All existing delivery config IDs, keys, callbacks and native hooks preserved. On menu close save and refresh online pricing. Restore defaults affects delivery only.

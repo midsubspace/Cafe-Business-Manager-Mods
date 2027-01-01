@@ -9,12 +9,14 @@ using HarmonyLib;
 namespace CafeFreePlacement
 {
     [BepInPlugin(Id, "Free Placement", "0.1.0")]
+    [BepInDependency("local.cafe.modmanager", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Id = "local.cafe.freeplacement";
         private void Awake()
         {
             FreePlacementApi.Initialize(Config, Logger);
+            FreePlacementApi.RegisterSettingsPage();
         }
         // Persistent static hooks/config intentionally survive game bootstrap scene cleanup.
     }
@@ -79,7 +81,7 @@ namespace CafeFreePlacement
                 // Patch caller last to minimize early JIT inlining of unpatched validators.
                 harmony.Patch(execute, prefix: Hook(nameof(BeginExecute)), finalizer: Hook(nameof(EndExecute)));
                 IsAvailable = true;
-                log.LogInfo("Free Placement v0.1.0 Build 1 Experimental installed; enabled=" + Enabled + ". Native preview/commit retained.");
+                log.LogInfo("Free Placement v0.1.0 Build 2 Experimental installed; enabled=" + Enabled + ". Native preview/commit retained.");
             }
             catch (Exception ex)
             {
@@ -87,6 +89,24 @@ namespace CafeFreePlacement
                 try { harmony?.UnpatchSelf(); } catch { }
                 log.LogError("Free Placement unavailable; native placement preserved: " + ex);
             }
+        }
+
+        internal static void RegisterSettingsPage()
+        {
+            try
+            {
+                Type api = AccessTools.TypeByName("CafeModManager.SettingsRegistry");
+                if (api == null) { log.LogInfo("Cafe Mod Manager not installed; Free Placement config still available."); return; }
+                string id = Plugin.Id;
+                AccessTools.Method(api, "RegisterPage").Invoke(null, new object[] { id, "Free Placement", "0.1.0 Build 2", new Action(() => SetEnabled(false)), null });
+                AccessTools.Method(api, "AddToggle").Invoke(null, new object[] { id, "Item placement", "Free placement",
+                    "Allow overlapping items, relaxed surface fit and snap overlap.", new Func<bool>(() => Enabled),
+                    new Action<bool>(SetEnabled), new Func<bool>(() => IsAvailable) });
+                AccessTools.Method(api, "AddNote").Invoke(null, new object[] { id, "Item placement",
+                    "Native aim distance and storage/attachment rules remain. Overlapping objects may block paths or interactions." });
+                log.LogInfo("Registered Free Placement with Cafe Mod Manager.");
+            }
+            catch (Exception e) { log.LogWarning("Cafe Mod Manager registration unavailable: " + e.Message); }
         }
 
         private static MethodInfo Require(Type type, string name, int count)

@@ -15,6 +15,7 @@ using UnityEngine.SceneManagement;
 namespace CafeWholesaleDeliveryRedirect
 {
     [BepInPlugin(Id, "Wholesale Delivery Redirect", "0.2.0")]
+    [BepInDependency("local.cafe.modmanager", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Id = "local.cafe.wholesaleredirect";
@@ -61,7 +62,6 @@ namespace CafeWholesaleDeliveryRedirect
         {
             if (active != null && ReferenceEquals(active.driver, component))
             {
-                active.CloseSettings();
                 active.driver = null;
                 if (!active.quitting) active.Logger.LogInfo("Runtime driver removed; will restore on next scene event.");
             }
@@ -107,7 +107,8 @@ namespace CafeWholesaleDeliveryRedirect
                 harmony.Patch(moveNext, transpiler: new HarmonyMethod(typeof(RedirectRuntime), nameof(RewriteSpawn)));
                 ready = true;
                 InstallExtensions();
-                Logger.LogInfo("v0.2.0 Build 6 Experimental: native wholesale spawn hook installed. F7 set; F8 reset.");
+                RegisterSettingsPage();
+                Logger.LogInfo("v0.2.0 Build 7 Experimental: native wholesale spawn hook installed. F7 set; F8 reset.");
                 Application.quitting += OnQuit;
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 SceneManager.activeSceneChanged += OnActiveSceneChanged;
@@ -159,7 +160,7 @@ namespace CafeWholesaleDeliveryRedirect
             Logger.LogInfo("Delivery hook and hotkeys retained after scene load: " + scene.name);
         }
 
-        private void OnActiveSceneChanged(Scene previous, Scene next) { ClearMenu(); EnsureRuntime(); }
+        private void OnActiveSceneChanged(Scene previous, Scene next) { EnsureRuntime(); }
 
         private void OnQuit()
         {
@@ -238,10 +239,9 @@ namespace CafeWholesaleDeliveryRedirect
             if (!firstTick)
             {
                 firstTick = true;
-                Logger.LogInfo("Persistent wholesale runtime is ticking (Build 6).");
+                Logger.LogInfo("Persistent wholesale runtime is ticking (Build 7).");
             }
             if (!Application.isFocused) return;
-            TickSettings();
             bool set, reset, standing;
             ReadKeys(out set, out reset, out standing);
             if (!set && !reset) return;
@@ -502,7 +502,6 @@ namespace CafeWholesaleDeliveryRedirect
 
         private void OnGUI()
         {
-            DrawSettings();
             if (Time.realtimeSinceStartup < messageUntil)
                 GUI.Box(new Rect(15, 15, 430, 35), message);
         }

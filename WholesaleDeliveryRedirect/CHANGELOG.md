@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0 Build 7 Experimental
+- Migrate delivery settings to independent Cafe Mod Manager provider API v1; remove owned menu hooks and renderer.
+- Preserve all original config keys, native hooks, pricing and delivery behavior, F7/F8 shortcuts, and per-mod restore defaults.
+- Cafe Mod Manager optional; config and hotkeys work without it. Build 5/6 releases remain available. Live integration test pending.
+
 ## v0.2.0 Build 6 Experimental
 - Added persistent Free Placement toggle integration for the separate FreePlacement DLL; disabled if unavailable.
 - Extended the responsive settings layout with a dedicated placement row. Restore defaults disables the optional mod.
