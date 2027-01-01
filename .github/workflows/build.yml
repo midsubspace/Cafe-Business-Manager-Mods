@@ -6,6 +6,8 @@ on:
       - 'WholesaleDeliveryRedirect/**'
       - 'FreePlacement/**'
       - 'CafeModManager/**'
+      - 'CafeRegisterCategories/**'
+      - 'tests/CafeRegisterCategories.Smoke/**'
       - 'tests/CafeModManager.RegistrySmoke/**'
       - '.github/workflows/build.yml'
   pull_request:
@@ -13,6 +15,8 @@ on:
       - 'WholesaleDeliveryRedirect/**'
       - 'FreePlacement/**'
       - 'CafeModManager/**'
+      - 'CafeRegisterCategories/**'
+      - 'tests/CafeRegisterCategories.Smoke/**'
       - 'tests/CafeModManager.RegistrySmoke/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
@@ -55,10 +59,15 @@ jobs:
         run: |
           dotnet run --project tests/CafeModManager.RegistrySmoke/CafeModManager.RegistrySmoke.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test register category mapping and search
+        shell: pwsh
+        run: |
+          dotnet run --project tests/CafeRegisterCategories.Smoke/CafeRegisterCategories.Smoke.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile independent DLLs
         shell: pwsh
         run: |
-          foreach ($name in @('CafeModManager','WholesaleDeliveryRedirect','FreePlacement')) {
+          foreach ($name in @('CafeModManager','WholesaleDeliveryRedirect','FreePlacement','CafeRegisterCategories')) {
             dotnet build "$name/$name.csproj" -c Release "-p:GameReferences=$env:GAME_REFERENCES"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -69,6 +78,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $mods = @{
+            CafeRegisterCategories = @{ Version = '0.1.0.0'; FileVersion = '0.1.0.1'; Package = 'CafeRegisterCategories-v0.1.0-Build1-Experimental' }
             CafeModManager = @{ Version = '0.1.0.0'; FileVersion = '0.1.0.1'; Package = 'CafeModManager-v0.1.0-Build1-Experimental' }
             WholesaleDeliveryRedirect = @{ Version = '0.2.0.0'; FileVersion = '0.2.0.7'; Package = 'WholesaleDeliveryRedirect-v0.2.0-Build7-Experimental' }
             FreePlacement = @{ Version = '0.1.0.0'; FileVersion = '0.1.0.2'; Package = 'FreePlacement-v0.1.0-Build2-Experimental' }
@@ -118,6 +128,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - tag: cafe-register-categories-v0.1.0-build1
+            title: Cafe Register Categories v0.1.0 Build 1 Experimental
+            asset: CafeRegisterCategories-v0.1.0-Build1-Experimental.zip
+            extra: ''
+            notes: 'Native takeaway and table register category tabs, search and optional product quantity controls. Optional Cafe Mod Manager. Native checkout preserved. Live testing required.'
           - tag: cafe-mod-manager-v0.1.0-build1
             title: Cafe Mod Manager v0.1.0 Build 1 Experimental
             asset: CafeModManager-v0.1.0-Build1-Experimental.zip
