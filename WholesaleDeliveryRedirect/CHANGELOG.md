@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.0 Build 5 Experimental — 2027-01-01
+- Replaced the translucent IMGUI settings window with an opaque, responsive two-column modal and fullscreen dim layer.
+- Added distinct ON/OFF switches, grouped delivery and pricing controls, readable location status and coordinates, clearer actions and shortcuts.
+- Added native pointer raycast shield and temporary menu interaction suppression; restore native menu controls on close, scene changes and driver removal.
+- Added confirmation before restoring defaults; unchanged delivery, price and fee hooks and configuration keys.
+- Live UI testing pending; Build 4 prerelease remains available.
+
 ## v0.2.0 Build 4 Experimental — 2026-12-31
 - Native cafe drone box placement, independent redirects and location persistence.
 - Pause/main-menu Mod Settings with native layout cloning or safe overlay; F9 menu fallback.

@@ -302,11 +302,10 @@ namespace CafeWholesaleDeliveryRedirect
 
         private void ClearMenu()
         {
+            CloseSettings();
             if (nativeButton != null) { nativeButton.SetActive(false); UnityEngine.Object.Destroy(nativeButton); }
             nativeButton = null;
             menu = null;
-            settingsOpen = false;
-            RefreshOpenShop();
         }
 
         private void AttachMenu(Component panel)
@@ -361,7 +360,22 @@ namespace CafeWholesaleDeliveryRedirect
             }
         }
 
-        private void OpenSettings() { settingsOpen = true; }
+        private void OpenSettings()
+        {
+            if (settingsOpen || menu == null) return;
+            settingsOpen = true;
+            confirmDefaults = false;
+            BlockNativeMenu();
+        }
+
+        private void CloseSettings()
+        {
+            bool wasOpen = settingsOpen;
+            settingsOpen = false;
+            confirmDefaults = false;
+            ReleaseNativeMenu();
+            if (wasOpen) { SaveSettings(); RefreshOpenShop(); }
+        }
         private void TickSettings()
         {
             if (menu == null || !menu.gameObject.activeInHierarchy) { if (settingsOpen || nativeButton != null) ClearMenu(); return; }
@@ -379,48 +393,8 @@ namespace CafeWholesaleDeliveryRedirect
                 if (!pressed && !legacyUnavailable) pressed = Input.GetKeyDown(KeyCode.F9);
             }
             catch { }
-            if (pressed) { settingsOpen = !settingsOpen; if (!settingsOpen) RefreshOpenShop(); }
+            if (pressed) { if (settingsOpen) CloseSettings(); else OpenSettings(); }
         }
 
-        private void DrawSettings()
-        {
-            if (menu == null || !menu.gameObject.activeInHierarchy) return;
-            if (nativeButton == null && !settingsOpen &&
-                GUI.Button(new Rect(Screen.width - 184, 20, 164, 38), "Mod Settings")) OpenSettings();
-            if (!settingsOpen) return;
-            float width = Mathf.Min(560, Screen.width - 30), height = 420;
-            var area = new Rect((Screen.width - width) / 2, (Screen.height - height) / 2, width, height);
-            GUI.Box(area, "Wholesale Delivery Redirect — Mod Settings");
-            GUILayout.BeginArea(new Rect(area.x + 16, area.y + 35, width - 32, height - 45));
-            bool changed = Toggle(wholesaleRedirect, "Redirect wholesale deliveries", true);
-            changed |= Toggle(droneRedirect, "Redirect drone deliveries", droneReady);
-            if (Toggle(wholesalePrices, "Use wholesale prices for drone orders", priceReady)) { repriceCart = true; refreshShop = true; changed = true; }
-            if (Toggle(removeDroneFee, "Remove drone delivery fees", feeReady)) { refreshShop = true; changed = true; }
-            changed |= Toggle(remember, "Remember custom location between sessions", true);
-            if (changed) SaveSettings();
-            GUILayout.Space(8);
-            GUILayout.Label(sessionAnchor.Length == 0 ? "Location: native delivery points" : "Location: " + sessionAnchor);
-            GUILayout.Label("F7: aim / stand  •  Shift+F7: stand  •  F8: reset");
-            GUILayout.Label("After pricing changes, reopen online shop and review cart before paying.");
-            bool previous = GUI.enabled;
-            GUI.enabled = SceneManager.GetActiveScene().name.StartsWith("InGame_", StringComparison.Ordinal);
-            if (GUILayout.Button("Set standing location")) Capture(true);
-            GUI.enabled = previous;
-            if (GUILayout.Button("Reset location")) ResetAnchor();
-            if (GUILayout.Button("Restore defaults")) RestoreDefaults();
-            if (GUILayout.Button("Close")) { SaveSettings(); settingsOpen = false; RefreshOpenShop(); }
-            GUILayout.EndArea();
-        }
-
-        private static bool Toggle(ConfigEntry<bool> entry, string title, bool supported)
-        {
-            bool prior = GUI.enabled;
-            GUI.enabled = prior && supported;
-            bool next = GUILayout.Toggle(entry.Value, supported ? title : title + " (unavailable)");
-            GUI.enabled = prior;
-            if (!supported || entry.Value == next) return false;
-            entry.Value = next;
-            return true;
-        }
     }
 }

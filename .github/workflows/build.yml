@@ -63,7 +63,7 @@ jobs:
           Copy-Item 'WholesaleDeliveryRedirect/README.md' "$plugin/README.txt"
           Copy-Item 'WholesaleDeliveryRedirect/CHANGELOG.md' "$plugin/CHANGELOG.txt"
           New-Item -ItemType Directory -Force dist | Out-Null
-          $zip = 'dist/WholesaleDeliveryRedirect-v0.2.0-Build4-Experimental.zip'
+          $zip = 'dist/WholesaleDeliveryRedirect-v0.2.0-Build5-Experimental.zip'
           Compress-Archive -Path "$stage/BepInEx" -DestinationPath $zip -Force
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
@@ -76,8 +76,8 @@ jobs:
           Get-FileHash $zip -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: WholesaleDeliveryRedirect-v0.2.0-Build4-Experimental
-          path: dist/WholesaleDeliveryRedirect-v0.2.0-Build4-Experimental.zip
+          name: WholesaleDeliveryRedirect-v0.2.0-Build5-Experimental
+          path: dist/WholesaleDeliveryRedirect-v0.2.0-Build5-Experimental.zip
           if-no-files-found: error
           retention-days: 30
   publish:
@@ -89,7 +89,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: WholesaleDeliveryRedirect-v0.2.0-Build4-Experimental
+          name: WholesaleDeliveryRedirect-v0.2.0-Build5-Experimental
           path: dist
       - name: Publish verified direct installation ZIP
         shell: pwsh
@@ -98,12 +98,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = 'wholesale-delivery-redirect-v0.2.0-build4'
-          $zip = 'dist/WholesaleDeliveryRedirect-v0.2.0-Build4-Experimental.zip'
+          $tag = 'wholesale-delivery-redirect-v0.2.0-build5'
+          $zip = 'dist/WholesaleDeliveryRedirect-v0.2.0-Build5-Experimental.zip'
           if (!(Test-Path $zip)) { throw 'Verified installation ZIP missing' }
           gh release view $tag --json tagName 2>$null
           if ($LASTEXITCODE -eq 0) { Write-Host 'Version already published; refusing to overwrite.'; exit 0 }
-          gh release create $tag $zip --target $env:GITHUB_SHA --prerelease --title 'Wholesale Delivery Redirect v0.2.0 Build 4 Experimental' --notes 'Experimental - live testing required. Download the ZIP asset directly (not the Actions artifact wrapper), extract to the game root with BepInEx installed. Includes optional drone redirect, wholesale prices and fee removal. Pricing and fee overrides default OFF. Back up saves.'
+          gh release create $tag $zip --target $env:GITHUB_SHA --prerelease --title 'Wholesale Delivery Redirect v0.2.0 Build 5 Experimental' --notes 'Experimental - live testing required. Download the ZIP asset directly (not the Actions artifact wrapper), extract to the game root with BepInEx installed. Redesigned opaque settings panel, responsive layout, clearer delivery controls and modal input shield. Includes optional drone redirect, wholesale prices and fee removal. Pricing and fee overrides default OFF. Back up saves.'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $releaseJson = gh release view $tag --json isPrerelease,assets,url
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

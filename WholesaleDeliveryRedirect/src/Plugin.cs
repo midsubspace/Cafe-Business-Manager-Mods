@@ -61,6 +61,7 @@ namespace CafeWholesaleDeliveryRedirect
         {
             if (active != null && ReferenceEquals(active.driver, component))
             {
+                active.CloseSettings();
                 active.driver = null;
                 if (!active.quitting) active.Logger.LogInfo("Runtime driver removed; will restore on next scene event.");
             }
@@ -106,7 +107,7 @@ namespace CafeWholesaleDeliveryRedirect
                 harmony.Patch(moveNext, transpiler: new HarmonyMethod(typeof(RedirectRuntime), nameof(RewriteSpawn)));
                 ready = true;
                 InstallExtensions();
-                Logger.LogInfo("v0.2.0 Build 4 Experimental: native wholesale spawn hook installed. F7 set; F8 reset.");
+                Logger.LogInfo("v0.2.0 Build 5 Experimental: native wholesale spawn hook installed. F7 set; F8 reset.");
                 Application.quitting += OnQuit;
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 SceneManager.activeSceneChanged += OnActiveSceneChanged;
@@ -237,7 +238,7 @@ namespace CafeWholesaleDeliveryRedirect
             if (!firstTick)
             {
                 firstTick = true;
-                Logger.LogInfo("Persistent wholesale runtime is ticking (Build 4).");
+                Logger.LogInfo("Persistent wholesale runtime is ticking (Build 5).");
             }
             if (!Application.isFocused) return;
             TickSettings();
