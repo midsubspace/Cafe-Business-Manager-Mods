@@ -1,0 +1,3 @@
+# AI handoff
+
+Build 1 Experimental. Independent optional provider local.cafe.customercontrol. User wants takeaway-only without missing-table reviews, no patience and adjustable customer counts. Verify startup logs show each of three native hook groups. Test takeaway register enabled, no tables, new arrivals only takeaway, missing-table vs other review types; disable mode and confirm dine-in returns. Test live customers waiting beyond normal deadline, dine-in and takeaway with delayed order, closure/other leave paths, reset patience; payment still completes. Test daily target 20 then 100, forecast, observe arrivals over an open day, settings change while café open, restore defaults and restart. No promise of exact customer count. Keep experimental until owner confirms.

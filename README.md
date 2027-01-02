@@ -8,8 +8,10 @@ A modular suite of independently versioned BepInEx 5 mods for Cafe Business Mana
 
 - [Cafe Register Categories v0.1.2 Build 3 Experimental](CafeRegisterCategories/README.md) — category tabs, search and product quantity controls in both native register modes; [release](https://github.com/midsubspace/Cafe-Business-Manager-Mods/releases/tag/cafe-register-categories-v0.1.2-build3).
 
+- [Cafe Customer Control v0.1.0 Build 1 Experimental](CafeCustomerControl/README.md) — configurable takeaway-only customers, patience and daily traffic; [release](https://github.com/midsubspace/Cafe-Business-Manager-Mods/releases/tag/cafe-customer-control-v0.1.0-build1).
+
 Mods register their settings via [provider API v1](CafeModManager/docs/PROVIDER_API.md). Manager optional for gameplay functionality; no dependencies between delivery and placement. Build 5 UI user-confirmed; independent manager migration user-confirmed working; register categories experimental. [GitHub Actions builds](https://github.com/midsubspace/Cafe-Business-Manager-Mods/actions). No proprietary game binaries committed.
 
 ## Unified Nexus distribution
 
-One Nexus mod page: Cafe Mod Manager is the main file; Wholesale Delivery Redirect, Free Placement and Cafe Register Categories are separate optional files. A complete pack may be offered once all included versions are verified stable. Existing gameplay independence is preserved; install the manager for shared settings. See [publishing policy](docs/NEXUS_PUBLISHING.md). Experimental builds stay on GitHub; public Nexus releases require explicit user approval after live testing. No existing release is promoted by this policy change.
+One Nexus mod page: Cafe Mod Manager is the main file; Wholesale Delivery Redirect, Free Placement, Cafe Register Categories and Cafe Customer Control are separate optional files. A complete pack may be offered once all included versions are verified stable. Existing gameplay independence is preserved; install the manager for shared settings. See [publishing policy](docs/NEXUS_PUBLISHING.md). Experimental builds stay on GitHub; public Nexus releases require explicit user approval after live testing. No existing release is promoted by this policy change.

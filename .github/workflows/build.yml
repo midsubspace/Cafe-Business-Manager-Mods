@@ -7,6 +7,8 @@ on:
       - 'FreePlacement/**'
       - 'CafeModManager/**'
       - 'CafeRegisterCategories/**'
+      - 'CafeCustomerControl/**'
+      - 'tests/CafeCustomerControl.Smoke/**'
       - 'tests/CafeRegisterCategories.Smoke/**'
       - 'tests/CafeModManager.RegistrySmoke/**'
       - '.github/workflows/build.yml'
@@ -16,6 +18,8 @@ on:
       - 'FreePlacement/**'
       - 'CafeModManager/**'
       - 'CafeRegisterCategories/**'
+      - 'CafeCustomerControl/**'
+      - 'tests/CafeCustomerControl.Smoke/**'
       - 'tests/CafeRegisterCategories.Smoke/**'
       - 'tests/CafeModManager.RegistrySmoke/**'
       - '.github/workflows/build.yml'
@@ -64,10 +68,15 @@ jobs:
         run: |
           dotnet run --project tests/CafeRegisterCategories.Smoke/CafeRegisterCategories.Smoke.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test customer traffic bounds
+        shell: pwsh
+        run: |
+          dotnet run --project tests/CafeCustomerControl.Smoke/CafeCustomerControl.Smoke.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile independent DLLs
         shell: pwsh
         run: |
-          foreach ($name in @('CafeModManager','WholesaleDeliveryRedirect','FreePlacement','CafeRegisterCategories')) {
+          foreach ($name in @('CafeModManager','WholesaleDeliveryRedirect','FreePlacement','CafeRegisterCategories','CafeCustomerControl')) {
             dotnet build "$name/$name.csproj" -c Release "-p:GameReferences=$env:GAME_REFERENCES"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -78,6 +87,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $mods = @{
+            CafeCustomerControl = @{ Version = '0.1.0.0'; FileVersion = '0.1.0.1'; Package = 'CafeCustomerControl-v0.1.0-Build1-Experimental' }
             CafeRegisterCategories = @{ Version = '0.1.2.0'; FileVersion = '0.1.2.3'; Package = 'CafeRegisterCategories-v0.1.2-Build3-Experimental' }
             CafeModManager = @{ Version = '0.1.0.0'; FileVersion = '0.1.0.1'; Package = 'CafeModManager-v0.1.0-Build1-Experimental' }
             WholesaleDeliveryRedirect = @{ Version = '0.2.0.0'; FileVersion = '0.2.0.7'; Package = 'WholesaleDeliveryRedirect-v0.2.0-Build7-Experimental' }
@@ -128,6 +138,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - tag: cafe-customer-control-v0.1.0-build1
+            title: Cafe Customer Control v0.1.0 Build 1 Experimental
+            asset: CafeCustomerControl-v0.1.0-Build1-Experimental.zip
+            extra: ''
+            notes: 'Independent takeaway-only routing, customer patience and custom daily traffic target. All overrides default OFF. Requires live testing.'
           - tag: cafe-register-categories-v0.1.2-build3
             title: Cafe Register Categories v0.1.2 Build 3 Experimental
             asset: CafeRegisterCategories-v0.1.2-Build3-Experimental.zip

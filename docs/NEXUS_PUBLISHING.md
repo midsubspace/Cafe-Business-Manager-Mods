@@ -8,6 +8,7 @@ One public mod page, independently versioned files.
 | Wholesale Delivery Redirect | optional | Pending |
 | Free Placement | optional | Pending |
 | Cafe Register Categories | optional | Pending |
+| Cafe Customer Control | optional | Pending |
 | Complete Mod Pack | optional | Pending; stable components only |
 
 Preserve existing folder names, binaries, tags, configuration and build workflows. Manager is the shared settings interface; do not introduce hard gameplay dependencies where none exist. Document settings requirements separately. Do not promote existing experimental builds without explicit live-test approval.
